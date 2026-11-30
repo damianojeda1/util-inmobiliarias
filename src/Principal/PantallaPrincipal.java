@@ -30,6 +30,17 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.Font;
+import javax.swing.JTable;
+import javax.swing.JLabel;
+import javax.swing.SwingConstants;
+import javax.swing.BorderFactory;
+import javax.swing.table.JTableHeader;
+import javax.swing.table.DefaultTableCellRenderer;
+
 
 public class PantallaPrincipal extends javax.swing.JFrame implements MouseListener, WindowListener, ItemListener, KeyListener, ActionListener {
 
@@ -44,6 +55,13 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
             Datos.Procedimientos.escribirEnLog("Error liean 49 en el constructor de la pantallaPrincipal: " + e.getMessage()); 
         }        
         initComponents();
+        estilizarTabla(tblInmuebles);
+        estilizarTabla(tblCliente);
+        estilizarTabla(tblAlquieres);
+        estilizarTabla(tblAlquieresTodos);
+        estilizarTabla(tblIngresos);
+        estilizarTabla(tblEgresos);
+        estilizarTabla(tblAdmin);
         this.setIconImage(new ImageIcon(getClass().getResource("/Recursos/Imagenes/Iconos/DG.png")).getImage());
         dtCajaDiaria.setDate(new java.util.Date());
         llenarTablasCaja();
@@ -59,9 +77,7 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         jScrollPane4 = new javax.swing.JScrollPane();
         tblInmuebles = new javax.swing.JTable();
         cbTipoI = new javax.swing.JComboBox();
-        btnBuscar = new org.edisoncor.gui.button.ButtonAction();
         cbEstadoInm = new javax.swing.JComboBox();
-        btnLimpiar = new org.edisoncor.gui.button.ButtonAction();
         jLabel1 = new javax.swing.JLabel();
         btnNuevoI = new org.edisoncor.gui.button.ButtonColoredAction();
         tfBuscadorInmueble = new javax.swing.JTextField();
@@ -139,19 +155,13 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         cbTipoI.setModel(new javax.swing.DefaultComboBoxModel(new String[] { "Todos", "Casa", "Departamento", "Local", "Cochera", "Campo", "Terreno", "Galpón" }));
         cbTipoI.addItemListener(this);
 
-        btnBuscar.setText("Búsqueda Avanzada");
-        btnBuscar.addMouseListener(this);
-
         cbEstadoInm.setFont(new java.awt.Font("Tahoma", 1, 14)); // NOI18N
         cbEstadoInm.setModel(new javax.swing.DefaultComboBoxModel(new String[] { "Todos", "Alquiler", "Venta", "Alquilados", "Vendidos", "No disponibles" }));
         cbEstadoInm.addItemListener(this);
 
-        btnLimpiar.setText("Limpiar");
-        btnLimpiar.addMouseListener(this);
-
         jLabel1.setFont(new java.awt.Font("Arial", 1, 14)); // NOI18N
         jLabel1.setForeground(new java.awt.Color(255, 255, 255));
-        jLabel1.setText("BUSCAR");
+        jLabel1.setText("BUSCAR:");
 
         btnNuevoI.setBackground(new java.awt.Color(0, 204, 0));
         btnNuevoI.setText("Cargar Nuevo");
@@ -170,16 +180,12 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
                 .addComponent(btnNuevoI, javax.swing.GroupLayout.PREFERRED_SIZE, 126, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                 .addComponent(jLabel1)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addComponent(tfBuscadorInmueble, javax.swing.GroupLayout.PREFERRED_SIZE, 191, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(tfBuscadorInmueble, javax.swing.GroupLayout.PREFERRED_SIZE, 226, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(cbTipoI, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(cbEstadoInm, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnBuscar, javax.swing.GroupLayout.PREFERRED_SIZE, 176, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnLimpiar, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addContainerGap())
         );
         panel5Layout.setVerticalGroup(
@@ -191,8 +197,6 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
                     .addComponent(jLabel1)
                     .addComponent(cbTipoI, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(cbEstadoInm, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(btnBuscar, javax.swing.GroupLayout.PREFERRED_SIZE, 31, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(btnLimpiar, javax.swing.GroupLayout.PREFERRED_SIZE, 31, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(btnNuevoI, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(tfBuscadorInmueble, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addContainerGap())
@@ -221,7 +225,7 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
 
         lbBuscador.setFont(new java.awt.Font("Arial", 1, 16)); // NOI18N
         lbBuscador.setForeground(new java.awt.Color(255, 255, 255));
-        lbBuscador.setText("Buscar");
+        lbBuscador.setText("BUSCAR:");
 
         txtBuscador.setFont(new java.awt.Font("Arial", 0, 16)); // NOI18N
         txtBuscador.addKeyListener(this);
@@ -237,7 +241,8 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                 .addComponent(lbBuscador)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                .addComponent(txtBuscador, javax.swing.GroupLayout.PREFERRED_SIZE, 228, javax.swing.GroupLayout.PREFERRED_SIZE))
+                .addComponent(txtBuscador, javax.swing.GroupLayout.PREFERRED_SIZE, 222, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addContainerGap())
         );
         panel2Layout.setVerticalGroup(
             panel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -774,13 +779,7 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
     }
 
     public void mousePressed(java.awt.event.MouseEvent evt) {
-        if (evt.getSource() == btnBuscar) {
-            PantallaPrincipal.this.btnBuscarMousePressed(evt);
-        }
-        else if (evt.getSource() == btnLimpiar) {
-            PantallaPrincipal.this.btnLimpiarMousePressed(evt);
-        }
-        else if (evt.getSource() == btnNuevoI) {
+        if (evt.getSource() == btnNuevoI) {
             PantallaPrincipal.this.btnNuevoIMousePressed(evt);
         }
         else if (evt.getSource() == btnNuevo) {
@@ -918,11 +917,6 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         }       
     }//GEN-LAST:event_formWindowClosing
 
-    private void btnBuscarMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnBuscarMousePressed
-        // TODO add your handling code here:
-        busquedaAvanzada();
-    }//GEN-LAST:event_btnBuscarMousePressed
-
     private void cbTipoIItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cbTipoIItemStateChanged
         // TODO add your handling code here:  
         this.condicionFiltro = "";
@@ -974,13 +968,6 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
             if(tblInmuebles.getSelectedRow()>=0)
                 eliminarInmueble();
     }//GEN-LAST:event_tblInmueblesKeyPressed
-
-    private void btnLimpiarMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnLimpiarMousePressed
-        tfBuscadorInmueble.setText("");
-        condicionFiltro = "";
-        tablasInmueble = " inmobiliaria.inmueble ";
-        refrezcarListas("Inmueble");
-    }//GEN-LAST:event_btnLimpiarMousePressed
 
     private void txtBuscadorKeyReleased(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtBuscadorKeyReleased
         if (tblCliente.getModel().getColumnCount() == 0) {
@@ -1362,32 +1349,21 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
                 + " ORDER BY direccion_inmueble";
 
         tblInmuebles.setRowSorter(null);
-        construirTablaId(cabeceras, new boolean[cabeceras.length], consulta, tblInmuebles);
 
-        javax.swing.table.TableColumnModel columnas = tblInmuebles.getColumnModel();
-        int[] anchos = {160, 340, 100, 170, 180};
+        construirTablaId(
+                cabeceras,
+                new boolean[cabeceras.length],
+                consulta,
+                tblInmuebles);
+
+        javax.swing.table.TableColumnModel columnas =
+                tblInmuebles.getColumnModel();
+
+        int[] anchos = {160, 340, 110, 290, 220};
 
         for (int i = 0; i < anchos.length; i++) {
             columnas.getColumn(i).setPreferredWidth(anchos[i]);
         }
-
-        columnas.getColumn(0).setCellRenderer(
-                new javax.swing.table.DefaultTableCellRenderer() {
-            @Override
-            protected void setValue(Object valor) {
-                if (!(valor instanceof Tripla)) {
-                    super.setValue(valor);
-                    return;
-                }
-
-                Tripla inmueble = (Tripla) valor;
-                Object tipoOriginal = inmueble.getTercero();
-                String tipo = tipoOriginal == null ? "" : tipoOriginal.toString().trim();
-                tipo = tipo.isEmpty() ? "Sin tipo" : tipo.replace(" - ", " / ");
-
-                super.setValue(tipo + " · #" + inmueble.getPrimero());
-            }
-        });
         aplicarFiltroInmuebles();
     }
     
@@ -1410,33 +1386,7 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         boolean[] cantEdit = new boolean [] {false, false, false, false};
         construirTablaId(nombCabecera, cantEdit,consulta, this.tblAlquieresTodos);  
     }
-    
-    private void construirTabla(String [] nombCabecera, final boolean[] cantEdit ,String consulta,javax.swing.JTable tblListados){
-        ResultSet rs = SqlMetodo.runQuery(consulta);
-        DefaultTableModel modelo= new javax.swing.table.DefaultTableModel(new Object [][] {},nombCabecera) {
-           boolean[] canEdit = cantEdit;
-           public boolean isCellEditable(int rowIndex, int columnIndex) {
-                return canEdit [columnIndex];
-           }
-        };
-        modelo.setColumnCount(nombCabecera.length);
-        int i = 0;
-        tblListados.setModel(modelo);
-        try {
-            while(rs.next()){                  
-                  modelo.setNumRows(i + 1);
-                  tblListados.setModel(modelo);
-                  for(int j=0; j < nombCabecera.length; j++){
-                    tblListados.setValueAt(rs.getString(j + 1), i, j);
-                  }
-                  i++;
-              }
-            
-          } catch (SQLException ex) {
-                Datos.Procedimientos.escribirEnLog("Error en la linea 915 del metodo construirTabla en pantallaPrincipal: "+ex.toString());
-          }
-    }
-    
+
     private void construirTablaId(String [] nombCabecera, final boolean[] cantEdit ,String consulta,javax.swing.JTable tblListados){
         ResultSet rs = SqlMetodo.runQuery(consulta);
         DefaultTableModel modelo= new javax.swing.table.DefaultTableModel(new Object [][] {},nombCabecera) {
@@ -1565,16 +1515,156 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         return monto.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
     
+    private void estilizarTabla(JTable tabla) {
+        final Color fondoPar = Color.WHITE;
+        final Color fondoImpar = new Color(245, 248, 247);
+        final Color texto = new Color(40, 48, 45);
+        final Color seleccion = new Color(207, 232, 218);
+        final Color textoSeleccion = new Color(20, 70, 45);
+        final Color fondoCabecera = new Color(27, 65, 51);
+        final Color separador = new Color(229, 234, 231);
+
+        // Configuración general
+        tabla.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        tabla.setRowHeight(30);
+        tabla.setBackground(fondoPar);
+        tabla.setForeground(texto);
+
+        tabla.setSelectionBackground(seleccion);
+        tabla.setSelectionForeground(textoSeleccion);
+
+        tabla.setShowVerticalLines(false);
+        tabla.setShowHorizontalLines(true);
+        tabla.setGridColor(separador);
+        tabla.setIntercellSpacing(new Dimension(0, 1));
+
+        tabla.setFillsViewportHeight(true);
+        tabla.setRowSelectionAllowed(true);
+        tabla.setColumnSelectionAllowed(false);
+
+        // Estilo de las celdas
+        DefaultTableCellRenderer renderer =
+                new DefaultTableCellRenderer() {
+
+            @Override
+            public Component getTableCellRendererComponent(
+                    JTable table, Object value,
+                    boolean isSelected, boolean hasFocus,
+                    int row, int column) {
+
+                super.getTableCellRendererComponent(
+                        table, value, isSelected,
+                        hasFocus, row, column);
+
+                setFont(table.getFont());
+
+                setBorder(BorderFactory.createEmptyBorder(
+                        0, 10, 0, 10));
+
+                setHorizontalAlignment(
+                        value instanceof Number
+                                ? SwingConstants.RIGHT
+                                : SwingConstants.LEFT);
+
+                if (isSelected) {
+                    setBackground(seleccion);
+                    setForeground(textoSeleccion);
+                } else {
+                    setBackground(row % 2 == 0
+                            ? fondoPar : fondoImpar);
+                    setForeground(texto);
+                }
+
+                setToolTipText(
+                        getPreferredSize().width
+                        > table.getColumnModel()
+                               .getColumn(column).getWidth()
+                        ? getText() : null);
+
+                return this;
+            }
+
+            @Override
+            protected void setValue(Object valor) {
+
+                // Formato especial de la columna Inmueble
+                if (tabla == tblInmuebles
+                        && valor instanceof Tripla) {
+
+                    Tripla inmueble = (Tripla) valor;
+
+                    Object tipoOriginal = inmueble.getTercero();
+
+                    String tipo = tipoOriginal == null
+                            ? "" : tipoOriginal.toString().trim();
+
+                    tipo = tipo.isEmpty()
+                            ? "Sin tipo"
+                            : tipo.replace(" - ", " / ");
+
+                    super.setValue(
+                            tipo + " - " + inmueble.getPrimero());
+
+                } else {
+                    super.setValue(valor);
+                }
+            }
+        };
+
+        tabla.setDefaultRenderer(Object.class, renderer);
+        tabla.setDefaultRenderer(Number.class, renderer);
+
+        // Cabecera
+        JTableHeader header = tabla.getTableHeader();
+
+        header.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        header.setBackground(fondoCabecera);
+        header.setForeground(Color.WHITE);
+        header.setPreferredSize(new Dimension(0, 36));
+        header.setReorderingAllowed(false);
+
+        header.setDefaultRenderer(
+                new DefaultTableCellRenderer() {
+
+            @Override
+            public Component getTableCellRendererComponent(
+                    JTable table, Object value,
+                    boolean isSelected, boolean hasFocus,
+                    int row, int column) {
+
+                JLabel label = (JLabel)
+                        super.getTableCellRendererComponent(
+                                table, value, isSelected,
+                                hasFocus, row, column);
+
+                label.setFont(header.getFont());
+                label.setBackground(fondoCabecera);
+                label.setForeground(Color.WHITE);
+                label.setOpaque(true);
+
+                label.setHorizontalAlignment(
+                        SwingConstants.LEFT);
+
+                label.setBorder(
+                        BorderFactory.createEmptyBorder(
+                                0, 10, 0, 10));
+
+                return label;
+            }
+        });
+
+        tabla.revalidate();
+        tabla.repaint();
+    }
+    
     // Variables declaration - do not modify//GEN-BEGIN:variables
     public org.edisoncor.gui.button.ButtonAction btnAbonar;
     org.edisoncor.gui.button.ButtonAction btnAporte;
     javax.swing.JButton btnBrowser;
-    org.edisoncor.gui.button.ButtonAction btnBuscar;
     javax.swing.JButton btnContrato;
     org.edisoncor.gui.button.ButtonAction btnDeshacerAbonado;
     javax.swing.JButton btnFacturacion;
     org.edisoncor.gui.button.ButtonAction btnGasto;
-    org.edisoncor.gui.button.ButtonAction btnLimpiar;
     javax.swing.JButton btnListados;
     org.edisoncor.gui.button.ButtonAction btnNuevo;
     org.edisoncor.gui.button.ButtonColoredAction btnNuevoI;

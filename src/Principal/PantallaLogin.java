@@ -1,14 +1,10 @@
 package Principal;
 
-import ABM.ABMContratoA;
 import Datos.Instancias;
 import Datos.Macros;
 import ProcedimientosSQL.SqlMetodo;
-import java.net.UnknownHostException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -17,20 +13,59 @@ public class PantallaLogin extends javax.swing.JFrame {
 
     public PantallaLogin() {
         initComponents();
-        tfUsuario.setUI(new HintTextFieldUI("Nombre de Usuario", true));
-        tfPassword.setUI(new HintPasswordFieldUI("Contraseña", true));
-        this.setIconImage(new ImageIcon(getClass().getResource("/Recursos/Imagenes/Iconos/DG.png")).getImage());
-        String where=" recordar_usuario = 'true' limit 1"; 
+
+        tfUsuario.setUI(new HintTextFieldUI("Usuario", false));
+        tfPassword.setUI(new HintPasswordFieldUI("Contraseña", false));
+
+        personalizarCampo(tfUsuario);
+        personalizarCampo(tfPassword);
+
+        tfPassword.setEchoChar('\u2022');
+
+        chbRecordar.setOpaque(false);
+
+        this.setIconImage(new ImageIcon(
+                getClass().getResource("/Recursos/Imagenes/Iconos/DG.png")
+        ).getImage());
+
+        String where = " recordar_usuario = 'true' limit 1";
+
         try {
             ResultSet rs = sql.getByWhere("inmobiliaria.usuario", where);
-            if (rs.next() == true){
+
+            if (rs.next()) {
                 tfPassword.setText(rs.getString("clave_usuario"));
                 tfUsuario.setText(rs.getString("nombre_usuario"));
                 chbRecordar.setSelected(true);
             }
+
         } catch (SQLException ex) {
-                Datos.Procedimientos.escribirEnLog("Error en la linea 40 en la pantallaLogin: "+ex.toString());
+            Datos.Procedimientos.escribirEnLog(
+                    "Error en PantallaLogin: " + ex.toString());
         }
+
+        pack();
+        setLocationRelativeTo(null);
+    }
+    
+    private void personalizarCampo(javax.swing.JTextField campo) {
+
+        campo.setFont(new java.awt.Font(
+                "Segoe UI", java.awt.Font.PLAIN, 16));
+
+        campo.setBackground(new java.awt.Color(245, 248, 246));
+        campo.setForeground(new java.awt.Color(24, 61, 50));
+        campo.setCaretColor(new java.awt.Color(24, 61, 50));
+
+        campo.setSelectionColor(new java.awt.Color(164, 206, 89));
+        campo.setSelectedTextColor(new java.awt.Color(4, 45, 32));
+
+        campo.setBorder(
+                javax.swing.BorderFactory.createEmptyBorder(8, 12, 8, 12)
+        );
+
+        campo.setPreferredSize(new java.awt.Dimension(268, 38));
+        campo.setOpaque(true);
     }
 
 
@@ -38,48 +73,24 @@ public class PantallaLogin extends javax.swing.JFrame {
     // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
     private void initComponents() {
 
-        panel1 = new org.edisoncor.gui.panel.Panel();
-        tfPassword = new org.edisoncor.gui.passwordField.PasswordField();
-        tfUsuario = new org.edisoncor.gui.textField.TextField();
-        chbRecordar = new javax.swing.JCheckBox();
+        jPanel1 = new javax.swing.JPanel();
         jLabel1 = new javax.swing.JLabel();
         btnContinuar = new javax.swing.JButton();
+        chbRecordar = new javax.swing.JCheckBox();
+        tfUsuario = new javax.swing.JTextField();
+        tfPassword = new javax.swing.JPasswordField();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
         setTitle("Sistema de Gestión");
         setResizable(false);
 
-        panel1.setBackground(new java.awt.Color(255, 255, 255));
-        panel1.setColorPrimario(new java.awt.Color(0, 73, 54));
-        panel1.setColorSecundario(new java.awt.Color(0, 73, 54));
-
-        tfPassword.setFont(new java.awt.Font("Tahoma", 0, 14)); // NOI18N
-        tfPassword.setNextFocusableComponent(btnContinuar);
-        tfPassword.addKeyListener(new java.awt.event.KeyAdapter() {
-            public void keyPressed(java.awt.event.KeyEvent evt) {
-                tfPasswordKeyPressed(evt);
-            }
-        });
-
-        tfUsuario.setFont(new java.awt.Font("Tahoma", 0, 14)); // NOI18N
-        tfUsuario.setNextFocusableComponent(tfPassword);
-        tfUsuario.addKeyListener(new java.awt.event.KeyAdapter() {
-            public void keyPressed(java.awt.event.KeyEvent evt) {
-                tfUsuarioKeyPressed(evt);
-            }
-        });
-
-        chbRecordar.setBackground(new java.awt.Color(0, 0, 0));
-        chbRecordar.setFont(new java.awt.Font("Tahoma", 0, 14)); // NOI18N
-        chbRecordar.setForeground(new java.awt.Color(255, 255, 255));
-        chbRecordar.setText("Recordarme");
-        chbRecordar.setBorder(null);
+        jPanel1.setBackground(new java.awt.Color(4, 45, 32));
 
         jLabel1.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
-        jLabel1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/Recursos/Imagenes/logoBlancoInm.png"))); // NOI18N
+        jLabel1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/Recursos/Imagenes/logoOrig2.png"))); // NOI18N
 
-        btnContinuar.setFont(new java.awt.Font("Tahoma", 0, 14)); // NOI18N
-        btnContinuar.setForeground(new java.awt.Color(255, 255, 255));
+        btnContinuar.setFont(new java.awt.Font("Segoe UI", 1, 15)); // NOI18N
+        btnContinuar.setForeground(new java.awt.Color(164, 206, 89));
         btnContinuar.setText("Ingresar >");
         btnContinuar.setBorderPainted(false);
         btnContinuar.setContentAreaFilled(false);
@@ -90,72 +101,101 @@ public class PantallaLogin extends javax.swing.JFrame {
             }
         });
 
-        javax.swing.GroupLayout panel1Layout = new javax.swing.GroupLayout(panel1);
-        panel1.setLayout(panel1Layout);
-        panel1Layout.setHorizontalGroup(
-            panel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, panel1Layout.createSequentialGroup()
-                .addContainerGap(94, Short.MAX_VALUE)
-                .addGroup(panel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
-                    .addComponent(tfUsuario, javax.swing.GroupLayout.DEFAULT_SIZE, 220, Short.MAX_VALUE)
-                    .addComponent(tfPassword, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-                .addGap(90, 90, 90))
-            .addGroup(panel1Layout.createSequentialGroup()
-                .addContainerGap()
-                .addGroup(panel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addGroup(panel1Layout.createSequentialGroup()
-                        .addComponent(chbRecordar)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                        .addComponent(btnContinuar))
-                    .addComponent(jLabel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-                .addContainerGap())
+        chbRecordar.setBackground(new java.awt.Color(0, 0, 0));
+        chbRecordar.setFont(new java.awt.Font("Segoe UI", 0, 14)); // NOI18N
+        chbRecordar.setForeground(new java.awt.Color(224, 233, 228));
+        chbRecordar.setText("Recordarme");
+        chbRecordar.setBorder(null);
+
+        tfUsuario.setFont(new java.awt.Font("Segoe UI", 0, 16)); // NOI18N
+        tfUsuario.setForeground(new java.awt.Color(24, 61, 50));
+        tfUsuario.addKeyListener(new java.awt.event.KeyAdapter() {
+            public void keyReleased(java.awt.event.KeyEvent evt) {
+                tfUsuarioKeyReleased(evt);
+            }
+        });
+
+        tfPassword.setFont(new java.awt.Font("Segoe UI", 0, 16)); // NOI18N
+        tfPassword.setForeground(new java.awt.Color(24, 61, 50));
+        tfPassword.addKeyListener(new java.awt.event.KeyAdapter() {
+            public void keyReleased(java.awt.event.KeyEvent evt) {
+                tfPasswordKeyReleased(evt);
+            }
+        });
+
+        javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
+        jPanel1.setLayout(jPanel1Layout);
+        jPanel1Layout.setHorizontalGroup(
+            jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(jPanel1Layout.createSequentialGroup()
+                .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addGroup(jPanel1Layout.createSequentialGroup()
+                        .addContainerGap()
+                        .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                            .addGroup(jPanel1Layout.createSequentialGroup()
+                                .addGap(0, 0, Short.MAX_VALUE)
+                                .addComponent(jLabel1))
+                            .addGroup(jPanel1Layout.createSequentialGroup()
+                                .addComponent(chbRecordar)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                                .addComponent(btnContinuar)
+                                .addGap(16, 16, 16))))
+                    .addGroup(jPanel1Layout.createSequentialGroup()
+                        .addGap(169, 169, 169)
+                        .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
+                            .addComponent(tfUsuario, javax.swing.GroupLayout.DEFAULT_SIZE, 268, Short.MAX_VALUE)
+                            .addComponent(tfPassword))
+                        .addGap(0, 0, Short.MAX_VALUE)))
+                .addGap(0, 0, Short.MAX_VALUE))
         );
-        panel1Layout.setVerticalGroup(
-            panel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, panel1Layout.createSequentialGroup()
-                .addGap(18, 18, 18)
+        jPanel1Layout.setVerticalGroup(
+            jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(jPanel1Layout.createSequentialGroup()
+                .addGap(0, 0, 0)
                 .addComponent(jLabel1)
-                .addGap(49, 49, 49)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(tfUsuario, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(tfPassword, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                .addGap(18, 18, Short.MAX_VALUE)
-                .addGroup(panel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 41, Short.MAX_VALUE)
+                .addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnContinuar)
                     .addComponent(chbRecordar))
-                .addGap(9, 9, 9))
+                .addContainerGap())
         );
 
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addComponent(panel1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
+                .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(0, 0, Short.MAX_VALUE))
         );
         layout.setVerticalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addComponent(panel1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+            .addGroup(layout.createSequentialGroup()
+                .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGap(0, 0, Short.MAX_VALUE))
         );
 
         pack();
         setLocationRelativeTo(null);
     }// </editor-fold>//GEN-END:initComponents
 
-    private void tfUsuarioKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tfUsuarioKeyPressed
-        // TODO add your handling code here:
-        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_ENTER)
-            iniciarSesion();
-    }//GEN-LAST:event_tfUsuarioKeyPressed
-
-    private void tfPasswordKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tfPasswordKeyPressed
-        // TODO add your handling code here:
-        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_ENTER)
-            iniciarSesion();
-    }//GEN-LAST:event_tfPasswordKeyPressed
-
     private void btnContinuarMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnContinuarMousePressed
         iniciarSesion();
     }//GEN-LAST:event_btnContinuarMousePressed
+
+    private void tfUsuarioKeyReleased(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tfUsuarioKeyReleased
+        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_ENTER)
+            iniciarSesion();
+    }//GEN-LAST:event_tfUsuarioKeyReleased
+
+    private void tfPasswordKeyReleased(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tfPasswordKeyReleased
+        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_ENTER)
+            iniciarSesion();
+    }//GEN-LAST:event_tfPasswordKeyReleased
 
     private void iniciarSesion(){
         this.btnContinuar.setCursor(new java.awt.Cursor(java.awt.Cursor.WAIT_CURSOR));
@@ -199,7 +239,7 @@ public class PantallaLogin extends javax.swing.JFrame {
             llenarMacros(control,rs);
             if (control && chbRecordar.isSelected() && (rs.getString("recordar_usuario").equals("f")))
                 sql.update("inmobiliaria.usuario", columna, valor, where);  
-                String [] value = {"false"};
+            String [] value = {"false"};
             if (control && !chbRecordar.isSelected() && (rs.getString("recordar_usuario").equals("t")))
                 sql.update("inmobiliaria.usuario", columna, value, where);  
         }
@@ -214,23 +254,14 @@ public class PantallaLogin extends javax.swing.JFrame {
      return tfUsuario.getText();
     }
     
-    private String getPassword(){
-     return tfPassword.getText();
+    private String getPassword() {
+        return new String(tfPassword.getPassword());
     }
     
     public void setUser(String user){
       tfUsuario.setText(user);
     }
-
-    // Variables declaration - do not modify//GEN-BEGIN:variables
-    private javax.swing.JButton btnContinuar;
-    public static javax.swing.JCheckBox chbRecordar;
-    private javax.swing.JLabel jLabel1;
-    private org.edisoncor.gui.panel.Panel panel1;
-    public static org.edisoncor.gui.passwordField.PasswordField tfPassword;
-    public static org.edisoncor.gui.textField.TextField tfUsuario;
-    // End of variables declaration//GEN-END:variables
-
+    
     private void llenarMacros(boolean control, ResultSet rsUsuario) throws SQLException {   
         String consulta="SELECT id_persona, razonsocial_persona, tipodoc_persona, nrodoc_persona, \n" +
                         "mail_persona, telefono_persona, direccion_persona, estado_persona, \n" +
@@ -249,5 +280,14 @@ public class PantallaLogin extends javax.swing.JFrame {
             Macros.setTelefono(pers.getString("telefono_persona"));
             Macros.setTIPO_USUARIO(pers.getString("tipo_persona"));
         }      
-    }
+    }    
+
+    // Variables declaration - do not modify//GEN-BEGIN:variables
+    private javax.swing.JButton btnContinuar;
+    public static javax.swing.JCheckBox chbRecordar;
+    private javax.swing.JLabel jLabel1;
+    private javax.swing.JPanel jPanel1;
+    private javax.swing.JPasswordField tfPassword;
+    private javax.swing.JTextField tfUsuario;
+    // End of variables declaration//GEN-END:variables
 }

@@ -968,3 +968,76 @@ Fin sesión Tue Nov 17 17:59:31 ART 2026
 Inicio sesión Thu Nov 19 15:19:26 ART 2026
 Fin sesión Thu Nov 19 15:20:49 ART 2026
 
+Inicio sesión Thu Nov 26 13:08:58 ART 2026
+Inicio sesión Thu Nov 26 13:21:13 ART 2026
+Inicio sesión Thu Nov 26 13:21:56 ART 2026
+Inicio sesión Thu Nov 26 13:22:02 ART 2026
+Inicio sesión Thu Nov 26 13:26:37 ART 2026
+Inicio sesión Thu Nov 26 13:27:16 ART 2026
+Inicio sesión Thu Nov 26 13:30:23 ART 2026
+Fin sesión Thu Nov 26 13:34:04 ART 2026
+
+Inicio sesión Thu Nov 26 13:34:07 ART 2026
+Inicio sesión Thu Nov 26 13:43:33 ART 2026
+Inicio sesión Thu Nov 26 13:44:08 ART 2026
+Fin sesión Thu Nov 26 13:44:13 ART 2026
+
+Inicio sesión Thu Nov 26 13:44:20 ART 2026
+Fin sesión Thu Nov 26 13:44:31 ART 2026
+
+Inicio sesión Thu Nov 26 13:44:46 ART 2026
+Inicio sesión Thu Nov 26 13:48:08 ART 2026
+Fin sesión Thu Nov 26 13:48:20 ART 2026
+
+Inicio sesión Thu Nov 26 13:49:17 ART 2026
+Fin sesión Thu Nov 26 13:49:22 ART 2026
+
+Inicio sesión Thu Nov 26 13:49:25 ART 2026
+Fin sesión Thu Nov 26 13:52:56 ART 2026
+
+Inicio sesión Thu Nov 26 13:53:03 ART 2026
+Fin sesión Thu Nov 26 16:31:29 ART 2026
+
+Inicio sesión Mon Nov 30 13:17:00 ART 2026
+Fin sesión Mon Nov 30 13:23:26 ART 2026
+
+Inicio sesión Mon Nov 30 14:03:17 ART 2026
+Fin sesión Mon Nov 30 14:08:24 ART 2026
+
+Inicio sesión Mon Nov 30 14:08:27 ART 2026
+Inicio sesión Mon Nov 30 14:13:25 ART 2026
+Fin sesión Mon Nov 30 14:15:16 ART 2026
+
+Fin sesión Mon Nov 30 14:17:14 ART 2026
+
+Inicio sesión Mon Nov 30 14:19:31 ART 2026
+Fin sesión Mon Nov 30 14:20:08 ART 2026
+
+Inicio sesión Mon Nov 30 14:36:35 ART 2026
+Inicio sesión Mon Nov 30 14:37:21 ART 2026
+Fin sesión Mon Nov 30 14:38:13 ART 2026
+
+Inicio sesión Mon Nov 30 14:44:44 ART 2026
+Fin sesión Mon Nov 30 14:59:02 ART 2026
+
+Inicio sesión Mon Nov 30 14:59:04 ART 2026
+Fin sesión Mon Nov 30 15:00:59 ART 2026
+
+Inicio sesión Mon Nov 30 15:01:01 ART 2026
+Fin sesión Mon Nov 30 15:01:29 ART 2026
+
+Inicio sesión Mon Nov 30 15:28:07 ART 2026
+CONSULTA:
+ INSERT INTO inmobiliaria.garantea(
+id_garante_garantea, id_contrato_garantea)
+VALUES ( 267, 49);
+----------------ERROR SqlMetodo.java: org.postgresql.util.PSQLException: ERROR: llave duplicada viola restricción de unicidad «garantea_unico»
+  Detail: Ya existe la llave (id_garante_garantea, id_contrato_garantea)=(267, 49).
+CONSULTA:
+ INSERT INTO inmobiliaria.garantea(
+id_garante_garantea, id_contrato_garantea)
+VALUES ( 268, 49);
+----------------ERROR SqlMetodo.java: org.postgresql.util.PSQLException: ERROR: llave duplicada viola restricción de unicidad «garantea_unico»
+  Detail: Ya existe la llave (id_garante_garantea, id_contrato_garantea)=(268, 49).
+Fin sesión Mon Nov 30 15:41:10 ART 2026
+

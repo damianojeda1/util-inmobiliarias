@@ -4,14 +4,12 @@ import ABM.ABMContratoA;
 import Consulta.ElegirAlquiler;
 import Consulta.ElegirCliente;
 import Datos.Instancias;
-import Datos.Macros;
 import static Datos.Procedimientos.isNumber;
 import Facturacion.Impresion.ImpresionComprobante;
 import Objetos.Comprobante;
 import Objetos.Tripla;
 import ProcedimientosSQL.SqlMetodo;
 import java.awt.Cursor;
-import java.awt.event.KeyEvent;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.ResultSet;
@@ -21,12 +19,25 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.LinkedList;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.text.NumberFormat;
+import java.util.Locale;
+import javax.swing.BorderFactory;
+import javax.swing.JTable;
+import javax.swing.SwingConstants;
+import javax.swing.table.JTableHeader;
+import javax.swing.table.TableColumnModel;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.JButton;
+import javax.swing.plaf.basic.BasicButtonUI;
+import java.awt.Insets;
 
 public class Facturacion extends javax.swing.JFrame {
     private LinkedList<Tripla> item = new LinkedList();
@@ -46,6 +57,12 @@ public class Facturacion extends javax.swing.JFrame {
     public Facturacion() {
         initComponents();
         configurarCamposPago();
+
+        estilizarCabeceras();
+        estilizarTablaFacturacion(tblTalonario);
+        estilizarTablaFacturacion(tblTalonarioLiq);
+        estilizarCamposImportes();
+        estilizarBotones();
         panel4.setVisible(false);
         this.setIconImage(new ImageIcon(getClass().getResource("/Recursos/Imagenes/Iconos/DG.png")).getImage());
         dateFecha.setDate(Calendar.getInstance().getTime());
@@ -78,6 +95,569 @@ public class Facturacion extends javax.swing.JFrame {
        this.tfCuit.grabFocus();
        this.setVisible(true);
     }
+    
+    private void estilizarBotones() {
+        // Botones de búsqueda
+        estilizarBoton(btnBuscarInmuebleTalonario, false, false);
+        estilizarBoton(btnBuscarClienteRecibo, false, false);
+        estilizarBoton(btnBuscarLiq, false, false);
+
+        // Igualar altura con los campos vecinos
+        igualarAlturaBoton(btnBuscarInmuebleTalonario, tfCuit);
+        igualarAlturaBoton(btnBuscarClienteRecibo, tfPersonaR);
+        igualarAlturaBoton(btnBuscarLiq, tfCuitPropietario);
+
+        // Botones para agregar conceptos
+        estilizarBoton(btnAgregar, false, true);
+        estilizarBoton(btnAgregarLiq, false, true);
+
+        igualarAlturaBoton(btnAgregar, tfMonto);
+        igualarAlturaBoton(btnAgregarLiq, tfMontoLiq);
+
+        // Botones principales
+        estilizarBoton(btnFacturar, true, false);
+        estilizarBoton(btnGenerarR, true, false);
+        estilizarBoton(btnGenerarLiquidacion, true, false);
+    }
+    private void estilizarBoton(
+            JButton boton, boolean principal, boolean agregar) {
+
+        // Conservar las dimensiones originales
+        Dimension minimo = new Dimension(boton.getMinimumSize());
+        Dimension preferido = new Dimension(boton.getPreferredSize());
+        Dimension maximo = new Dimension(boton.getMaximumSize());
+
+        final Color verde = new Color(27, 65, 51);
+        final Color verdeHover = new Color(39, 88, 69);
+        final Color verdePressed = new Color(18, 48, 37);
+
+        final Color fondoClaro = new Color(232, 242, 236);
+        final Color fondoClaroHover = new Color(207, 232, 218);
+        final Color fondoClaroPressed = new Color(180, 210, 192);
+
+        // Eliminar el estilo impuesto por el Look and Feel
+        boton.setUI(new BasicButtonUI());
+
+        boton.setFont(new Font(
+                "Segoe UI",
+                Font.BOLD,
+                agregar ? 17 : principal ? 14 : 12
+        ));
+
+        boton.setForeground(agregar ? verde : Color.WHITE);
+        boton.setBackground(agregar ? fondoClaro : verde);
+
+        boton.setOpaque(true);
+        boton.setContentAreaFilled(true);
+        boton.setFocusPainted(false);
+        boton.setBorderPainted(true);
+        boton.setRolloverEnabled(true);
+
+        boton.setHorizontalAlignment(SwingConstants.CENTER);
+        boton.setVerticalAlignment(SwingConstants.CENTER);
+
+        boton.setMargin(new Insets(0, 0, 0, 0));
+
+        boton.setBorder(
+                BorderFactory.createLineBorder(
+                        agregar ? new Color(180, 205, 190) : verde
+                )
+        );
+
+        boton.setCursor(
+                Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+        // Efectos visuales según el estado del botón
+        boton.getModel().addChangeListener(e -> {
+
+            Color fondo;
+
+            if (!boton.isEnabled()) {
+
+                fondo = new Color(210, 216, 213);
+
+            } else if (boton.getModel().isPressed()) {
+
+                fondo = agregar
+                        ? fondoClaroPressed
+                        : verdePressed;
+
+            } else if (boton.getModel().isRollover()) {
+
+                fondo = agregar
+                        ? fondoClaroHover
+                        : verdeHover;
+
+            } else {
+
+                fondo = agregar
+                        ? fondoClaro
+                        : verde;
+            }
+
+            boton.setBackground(fondo);
+
+            boton.setForeground(
+                    !boton.isEnabled()
+                            ? new Color(130, 140, 135)
+                            : agregar ? verde : Color.WHITE
+            );
+        });
+
+        // Restaurar las dimensiones originales
+        boton.setMinimumSize(minimo);
+        boton.setPreferredSize(preferido);
+        boton.setMaximumSize(maximo);
+
+        boton.repaint();
+    }
+    
+    private void igualarAlturaBoton(JButton boton, JTextField campo) {
+        int altura = campo.getPreferredSize().height;
+
+        Dimension minimo = boton.getMinimumSize();
+        Dimension preferido = boton.getPreferredSize();
+        Dimension maximo = boton.getMaximumSize();
+
+        boton.setMinimumSize(
+                new Dimension(minimo.width, altura));
+
+        boton.setPreferredSize(
+                new Dimension(preferido.width, altura));
+
+        boton.setMaximumSize(
+                new Dimension(maximo.width, altura));
+    }
+            
+    private void estilizarTablaFacturacion(JTable tabla) {
+        final Color fondoPar = Color.WHITE;
+        final Color fondoImpar = new Color(245, 248, 247);
+        final Color texto = new Color(40, 48, 45);
+        final Color textoSecundario = new Color(90, 103, 96);
+        final Color seleccion = new Color(207, 232, 218);
+        final Color verdeOscuro = new Color(27, 65, 51);
+        final Color separador = new Color(229, 234, 231);
+
+        final Font fuente = new Font("Segoe UI", Font.PLAIN, 15);
+        final Font fuenteMonto = new Font("Segoe UI", Font.BOLD, 15);
+        final Font fuenteFecha = new Font("Segoe UI", Font.PLAIN, 14);
+
+        final NumberFormat formatoMonto =
+                NumberFormat.getNumberInstance(new Locale("es", "AR"));
+
+        formatoMonto.setMinimumFractionDigits(2);
+        formatoMonto.setMaximumFractionDigits(2);
+
+        // Configuración general
+        tabla.setFont(fuente);
+        tabla.setRowHeight(36);
+        tabla.setBackground(Color.WHITE);
+        tabla.setForeground(texto);
+
+        tabla.setSelectionBackground(seleccion);
+        tabla.setSelectionForeground(verdeOscuro);
+
+        tabla.setShowVerticalLines(false);
+        tabla.setShowHorizontalLines(true);
+        tabla.setGridColor(separador);
+        tabla.setIntercellSpacing(new Dimension(0, 1));
+
+        tabla.setFillsViewportHeight(true);
+        tabla.setRowSelectionAllowed(true);
+        tabla.setColumnSelectionAllowed(false);
+
+        tabla.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+
+        // Renderer de las celdas
+        DefaultTableCellRenderer renderer =
+                new DefaultTableCellRenderer() {
+
+            @Override
+            public Component getTableCellRendererComponent(
+                    JTable table, Object value,
+                    boolean isSelected, boolean hasFocus,
+                    int row, int column) {
+
+                super.getTableCellRendererComponent(
+                        table, value, isSelected,
+                        hasFocus, row, column);
+
+                setOpaque(true);
+                setFont(fuente);
+                setForeground(texto);
+                setHorizontalAlignment(SwingConstants.LEFT);
+
+                setBorder(BorderFactory.createEmptyBorder(
+                        0, 12, 0, 12));
+
+                // Fondo alternado
+                setBackground(isSelected
+                        ? seleccion
+                        : row % 2 == 0 ? fondoPar : fondoImpar);
+
+                int columnaModelo =
+                        table.convertColumnIndexToModel(column);
+
+                switch (columnaModelo) {
+
+                    case 0: // Fecha
+                        setFont(fuenteFecha);
+                        setForeground(textoSecundario);
+                        setHorizontalAlignment(SwingConstants.CENTER);
+                        break;
+
+                    case 1: // Descripción
+                        setFont(fuente);
+                        setHorizontalAlignment(SwingConstants.LEFT);
+                        break;
+
+                    case 2: // Monto
+                        setFont(fuenteMonto);
+                        setForeground(verdeOscuro);
+                        setHorizontalAlignment(SwingConstants.RIGHT);
+
+                        if (value instanceof Number) {
+
+                            Number monto = (Number) value;
+
+                            setText("$ " + formatoMonto.format(monto));
+
+                            // Importes negativos en rojo
+                            if (monto.doubleValue() < 0) {
+                                setForeground(new Color(170, 45, 45));
+                            }
+                        }
+                        break;
+                }
+
+                // Mostrar contenido completo si no entra
+                setToolTipText(
+                        getPreferredSize().width
+                        > table.getColumnModel()
+                               .getColumn(column).getWidth()
+                        ? getText() : null);
+
+                return this;
+            }
+        };
+
+        // Renderers según los tipos del modelo
+        tabla.setDefaultRenderer(Object.class, renderer);
+        tabla.setDefaultRenderer(String.class, renderer);
+        tabla.setDefaultRenderer(Number.class, renderer);
+        tabla.setDefaultRenderer(Float.class, renderer);
+        tabla.setDefaultRenderer(Double.class, renderer);
+        tabla.setDefaultRenderer(BigDecimal.class, renderer);
+
+        // Cabecera
+        JTableHeader header = tabla.getTableHeader();
+
+        header.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        header.setBackground(verdeOscuro);
+        header.setForeground(Color.WHITE);
+        header.setPreferredSize(new Dimension(0, 36));
+        header.setReorderingAllowed(false);
+
+        header.setDefaultRenderer(new DefaultTableCellRenderer() {
+
+            @Override
+            public Component getTableCellRendererComponent(
+                    JTable table, Object value,
+                    boolean isSelected, boolean hasFocus,
+                    int row, int column) {
+
+                super.getTableCellRendererComponent(
+                        table, value, isSelected,
+                        hasFocus, row, column);
+
+                setOpaque(true);
+                setFont(header.getFont());
+                setBackground(verdeOscuro);
+                setForeground(Color.WHITE);
+
+                setBorder(BorderFactory.createEmptyBorder(
+                        0, 12, 0, 12));
+
+                switch (table.convertColumnIndexToModel(column)) {
+                    case 0:
+                        setHorizontalAlignment(SwingConstants.CENTER);
+                        break;
+                    case 2:
+                        setHorizontalAlignment(SwingConstants.RIGHT);
+                        break;
+                    default:
+                        setHorizontalAlignment(SwingConstants.LEFT);
+                        break;
+                }
+
+                return this;
+            }
+        });
+
+        // Distribución de columnas
+        TableColumnModel columnas = tabla.getColumnModel();
+
+        if (columnas.getColumnCount() == 3) {
+
+            // Fecha
+            columnas.getColumn(0).setMinWidth(120);
+            columnas.getColumn(0).setPreferredWidth(125);
+            columnas.getColumn(0).setMaxWidth(140);
+
+            // Descripción
+            columnas.getColumn(1).setMinWidth(180);
+            columnas.getColumn(1).setPreferredWidth(500);
+
+            // Importe
+            columnas.getColumn(2).setMinWidth(155);
+            columnas.getColumn(2).setPreferredWidth(165);
+            columnas.getColumn(2).setMaxWidth(200);
+
+            columnas.getColumn(1).setHeaderValue("Descripción");
+            columnas.getColumn(2).setHeaderValue("Importe");
+        }
+
+        tabla.revalidate();
+        tabla.repaint();
+    }
+    
+    private void estilizarCabeceras() {
+
+        final Color verdeOscuro = new Color(27, 65, 51);
+        final Color fondoPanel = new Color(241, 245, 243);
+        final Color texto = new Color(40, 48, 45);
+        final Color textoEtiqueta = new Color(80, 95, 87);
+        final Color borde = new Color(205, 215, 210);
+
+        final Font fuenteTitulo =
+                new Font("Segoe UI", Font.BOLD, 18);
+
+        final Font fuenteNumero =
+                new Font("Segoe UI", Font.BOLD, 16);
+
+        final Font fuenteEtiqueta =
+                new Font("Segoe UI", Font.BOLD, 12);
+
+        final Font fuenteCampo =
+                new Font("Segoe UI", Font.PLAIN, 14);
+
+        // =========================================
+        // TÍTULOS DE LOS COMPROBANTES
+        // =========================================
+
+        lbNroFacturaLiq3.setText("Recibo de alquiler");
+        lbNroFacturaLiq2.setText("Recibo simple");
+        lbNroFacturaLiq1.setText("Liquidación");
+
+        javax.swing.JLabel[] titulos = {
+            lbNroFacturaLiq3,
+            lbNroFacturaLiq2,
+            lbNroFacturaLiq1
+        };
+
+        for (javax.swing.JLabel label : titulos) {
+            label.setFont(fuenteTitulo);
+            label.setForeground(verdeOscuro);
+        }
+
+        // =========================================
+        // NÚMEROS DE COMPROBANTE
+        // =========================================
+
+        javax.swing.JLabel[] numeros = {
+            lbNroFactura,
+            lbNroFacturaR,
+            lbNroFacturaLiq
+        };
+
+        for (javax.swing.JLabel label : numeros) {
+            label.setFont(fuenteNumero);
+            label.setForeground(verdeOscuro);
+        }
+
+        // =========================================
+        // PANELES DE INFORMACIÓN
+        // =========================================
+
+        javax.swing.JPanel[] paneles = {
+            jPanel1,
+            jPanel2,
+            jPanel3
+        };
+
+        for (javax.swing.JPanel panel : paneles) {
+
+            panel.setBackground(fondoPanel);
+            panel.setOpaque(true);
+
+            panel.setBorder(
+                    BorderFactory.createMatteBorder(
+                            1, 0, 1, 0, borde));
+        }
+
+        // =========================================
+        // ETIQUETAS
+        // =========================================
+
+        javax.swing.JLabel[] etiquetas = {
+
+            // Talonario
+            lbTipoInmueble,
+            lbDireccionInmueble,
+            lbPersona,
+            lbDoc,
+
+            // Recibos
+            lbPersonaR,
+            lbDocR,
+            lbDireccionR,
+
+            // Liquidación
+            lbTipoInmueble1,
+            lbDireccionInmueble1,
+            lbPersona1,
+            lbDoc1
+        };
+
+        for (javax.swing.JLabel label : etiquetas) {
+            label.setFont(fuenteEtiqueta);
+            label.setForeground(textoEtiqueta);
+        }
+
+        // =========================================
+        // CAMPOS DE INFORMACIÓN
+        // =========================================
+
+        JTextField[] campos = {
+
+            // Talonario
+            tfTipoInmueble,
+            tfDireccionInmueble,
+            tfPersona,
+            tfCuit,
+
+            // Recibos
+            tfPersonaR,
+            tfCuitR,
+            tfDireccionR,
+            tfCiudadR,
+            tfProvinciaR,
+
+            // Liquidación
+            tfTipoInmuebleLiq,
+            tfDireccionInmuebleLiq,
+            tfPropietario,
+            tfCuitPropietario
+        };
+
+        for (JTextField campo : campos) {
+
+            campo.setFont(fuenteCampo);
+            campo.setForeground(texto);
+            campo.setDisabledTextColor(texto);
+
+            campo.setBackground(
+                    campo.isEditable()
+                            ? new Color(232, 245, 235)
+                            : Color.WHITE
+            );
+
+            campo.setBorder(
+                    BorderFactory.createCompoundBorder(
+                            BorderFactory.createLineBorder(borde),
+                            BorderFactory.createEmptyBorder(
+                                    4, 8, 4, 8)
+                    )
+            );
+        }
+
+        // =========================================
+        // SELECTORES DE FECHA
+        // =========================================
+
+        com.toedter.calendar.JDateChooser[] fechas = {
+            dateFecha,
+            dateFechaR,
+            dateFechaLiq
+        };
+
+        for (com.toedter.calendar.JDateChooser fecha : fechas) {
+
+            fecha.setFont(fuenteCampo);
+            fecha.setBackground(Color.WHITE);
+
+            Component editor =
+                    fecha.getDateEditor().getUiComponent();
+
+            if (editor instanceof JTextField) {
+
+                JTextField campo = (JTextField) editor;
+
+                campo.setFont(fuenteCampo);
+                campo.setForeground(verdeOscuro);
+                campo.setBackground(Color.WHITE);
+
+                campo.setBorder(
+                        BorderFactory.createCompoundBorder(
+                                BorderFactory.createLineBorder(borde),
+                                BorderFactory.createEmptyBorder(
+                                        3, 8, 3, 8)
+                        )
+                );
+            }
+        }
+
+        revalidate();
+        repaint();
+    }
+    
+    private void estilizarCamposImportes() {
+
+        Font fuentePago = new Font("Segoe UI", Font.PLAIN, 14);
+        Font fuenteTotal = new Font("Segoe UI", Font.BOLD, 16);
+
+        JTextField[] camposPago = {
+            tfTalonarioEfe,
+            tfTalonarioCheque,
+            tfReciboEfe,
+            tfReciboCheque,
+            tfLiquidacionEfe,
+            tfLiquidacionCheque
+        };
+
+        for (JTextField campo : camposPago) {
+
+            campo.setFont(fuentePago);
+            campo.setHorizontalAlignment(SwingConstants.RIGHT);
+            campo.setBackground(Color.WHITE);
+
+            campo.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(
+                            new Color(205, 215, 210)),
+                    BorderFactory.createEmptyBorder(3, 6, 3, 6)
+            ));
+        }
+
+        JTextField[] camposTotal = {
+            tfTotal,
+            tfTotalR,
+            tfTotalLiq
+        };
+
+        for (JTextField campo : camposTotal) {
+
+            campo.setFont(fuenteTotal);
+            campo.setForeground(new Color(27, 65, 51));
+            campo.setBackground(new Color(232, 242, 236));
+            campo.setHorizontalAlignment(SwingConstants.RIGHT);
+
+            campo.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(
+                            new Color(180, 205, 190)),
+                    BorderFactory.createEmptyBorder(4, 6, 4, 6)
+            ));
+        }
+    }    
     
     private javax.swing.JTextArea crearAreaConHint(String hint) {
         return new javax.swing.JTextArea() {
@@ -114,7 +694,6 @@ public class Facturacion extends javax.swing.JFrame {
         panel2 = new org.edisoncor.gui.panel.Panel();
         tabComp = new org.edisoncor.gui.tabbedPane.TabbedPaneHeader();
         panel3 = new org.edisoncor.gui.panel.Panel();
-        btnFacturar = new org.edisoncor.gui.button.ButtonAction();
         dateFecha = new com.toedter.calendar.JDateChooser();
         lbNroFactura = new javax.swing.JLabel();
         lbNroFacturaLiq3 = new javax.swing.JLabel();
@@ -127,13 +706,12 @@ public class Facturacion extends javax.swing.JFrame {
         tfPersona = new javax.swing.JTextField();
         lbDoc = new javax.swing.JLabel();
         tfCuit = new javax.swing.JTextField();
-        btnBuscarContrato = new org.edisoncor.gui.button.ButtonAction();
+        btnBuscarInmuebleTalonario = new javax.swing.JButton();
         jScrollPane2 = new javax.swing.JScrollPane();
         tblTalonario = new javax.swing.JTable();
         dateFechaItem = new com.toedter.calendar.JDateChooser();
         tfDescripcion = new javax.swing.JTextField();
         tfMonto = new javax.swing.JTextField();
-        btnAgregar = new org.edisoncor.gui.button.ButtonAction();
         jScrollPane6 = new javax.swing.JScrollPane();
         taObsTalonario = crearAreaConHint("Observaciones (opcional)");
         jPanel4 = new javax.swing.JPanel();
@@ -148,21 +726,22 @@ public class Facturacion extends javax.swing.JFrame {
         tfTalonarioEfe = new javax.swing.JTextField();
         tfTalonarioCheque = new javax.swing.JTextField();
         tfTotal = new javax.swing.JTextField();
+        btnAgregar = new javax.swing.JButton();
+        btnFacturar = new javax.swing.JButton();
         panel1 = new org.edisoncor.gui.panel.Panel();
-        btnGenerarR = new org.edisoncor.gui.button.ButtonAction();
         lbNroFacturaR = new javax.swing.JLabel();
         dateFechaR = new com.toedter.calendar.JDateChooser();
         lbNroFacturaLiq2 = new javax.swing.JLabel();
         jPanel2 = new javax.swing.JPanel();
         lbPersonaR = new javax.swing.JLabel();
         tfPersonaR = new javax.swing.JTextField();
-        btnBuscarClienteR = new org.edisoncor.gui.button.ButtonAction();
         lbDocR = new javax.swing.JLabel();
         tfCuitR = new javax.swing.JTextField();
         lbDireccionR = new javax.swing.JLabel();
         tfDireccionR = new javax.swing.JTextField();
         tfCiudadR = new javax.swing.JTextField();
         tfProvinciaR = new javax.swing.JTextField();
+        btnBuscarClienteRecibo = new javax.swing.JButton();
         lbPesosR = new javax.swing.JLabel();
         tfPesosR = new javax.swing.JTextField();
         lbConceptoR = new javax.swing.JLabel();
@@ -174,8 +753,8 @@ public class Facturacion extends javax.swing.JFrame {
         tfReciboCheque = new javax.swing.JTextField();
         lbTotalR = new javax.swing.JLabel();
         tfTotalR = new javax.swing.JTextField();
+        btnGenerarR = new javax.swing.JButton();
         panel4 = new org.edisoncor.gui.panel.Panel();
-        btnGenerarLiquidacion = new org.edisoncor.gui.button.ButtonAction();
         dateFechaLiq = new com.toedter.calendar.JDateChooser();
         lbNroFacturaLiq = new javax.swing.JLabel();
         lbNroFacturaLiq1 = new javax.swing.JLabel();
@@ -188,13 +767,12 @@ public class Facturacion extends javax.swing.JFrame {
         tfPropietario = new javax.swing.JTextField();
         lbDoc1 = new javax.swing.JLabel();
         tfCuitPropietario = new javax.swing.JTextField();
-        btnBuscarContratoLiq = new org.edisoncor.gui.button.ButtonAction();
+        btnBuscarLiq = new javax.swing.JButton();
         jScrollPane8 = new javax.swing.JScrollPane();
         tblTalonarioLiq = new javax.swing.JTable();
         dateFechaItemLiq = new com.toedter.calendar.JDateChooser();
         tfDescripcionLiq = new javax.swing.JTextField();
         tfMontoLiq = new javax.swing.JTextField();
-        btnAgregarLiq = new org.edisoncor.gui.button.ButtonAction();
         jScrollPane1 = new javax.swing.JScrollPane();
         taObsLiquidacion = crearAreaConHint("Observaciones (opcional)");
         jPanel6 = new javax.swing.JPanel();
@@ -204,6 +782,8 @@ public class Facturacion extends javax.swing.JFrame {
         jLabel5 = new javax.swing.JLabel();
         lbTotal1 = new javax.swing.JLabel();
         tfTotalLiq = new javax.swing.JTextField();
+        btnAgregarLiq = new javax.swing.JButton();
+        btnGenerarLiquidacion = new javax.swing.JButton();
 
         jPopupMenu1.setToolTipText("Eliminar Columna");
         jPopupMenu1.setCursor(new java.awt.Cursor(java.awt.Cursor.DEFAULT_CURSOR));
@@ -214,13 +794,6 @@ public class Facturacion extends javax.swing.JFrame {
 
         panel3.setColorPrimario(new java.awt.Color(255, 255, 255));
         panel3.setColorSecundario(new java.awt.Color(255, 255, 255));
-
-        btnFacturar.setText("Generar Recibo De Alquiler");
-        btnFacturar.addMouseListener(new java.awt.event.MouseAdapter() {
-            public void mousePressed(java.awt.event.MouseEvent evt) {
-                btnFacturarMousePressed(evt);
-            }
-        });
 
         dateFecha.setFont(new java.awt.Font("Tahoma", 1, 14)); // NOI18N
 
@@ -260,10 +833,10 @@ public class Facturacion extends javax.swing.JFrame {
         tfCuit.setEditable(false);
         tfCuit.setFont(new java.awt.Font("Tahoma", 0, 14)); // NOI18N
 
-        btnBuscarContrato.setText("Buscar Inmueble");
-        btnBuscarContrato.addMouseListener(new java.awt.event.MouseAdapter() {
+        btnBuscarInmuebleTalonario.setText("Buscar Inmueble");
+        btnBuscarInmuebleTalonario.addMouseListener(new java.awt.event.MouseAdapter() {
             public void mousePressed(java.awt.event.MouseEvent evt) {
-                btnBuscarContratoMousePressed(evt);
+                btnBuscarInmuebleTalonarioMousePressed(evt);
             }
         });
 
@@ -291,7 +864,7 @@ public class Facturacion extends javax.swing.JFrame {
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addComponent(tfCuit, javax.swing.GroupLayout.PREFERRED_SIZE, 137, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(btnBuscarContrato, javax.swing.GroupLayout.PREFERRED_SIZE, 146, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                        .addComponent(btnBuscarInmuebleTalonario, javax.swing.GroupLayout.PREFERRED_SIZE, 146, javax.swing.GroupLayout.PREFERRED_SIZE)))
                 .addContainerGap())
         );
         jPanel1Layout.setVerticalGroup(
@@ -309,8 +882,8 @@ public class Facturacion extends javax.swing.JFrame {
                     .addComponent(lbPersona, javax.swing.GroupLayout.PREFERRED_SIZE, 22, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(tfCuit, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(lbDoc, javax.swing.GroupLayout.PREFERRED_SIZE, 22, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(btnBuscarContrato, javax.swing.GroupLayout.PREFERRED_SIZE, 25, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                    .addComponent(btnBuscarInmuebleTalonario))
+                .addContainerGap(8, Short.MAX_VALUE))
         );
 
         tblTalonario.setModel(new javax.swing.table.DefaultTableModel(
@@ -372,13 +945,6 @@ public class Facturacion extends javax.swing.JFrame {
             }
         });
 
-        btnAgregar.setText("+");
-        btnAgregar.addMouseListener(new java.awt.event.MouseAdapter() {
-            public void mousePressed(java.awt.event.MouseEvent evt) {
-                btnAgregarMousePressed(evt);
-            }
-        });
-
         taObsTalonario.setColumns(20);
         taObsTalonario.setLineWrap(true);
         taObsTalonario.setRows(3);
@@ -420,7 +986,7 @@ public class Facturacion extends javax.swing.JFrame {
                 .addComponent(chkMunicipal)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                 .addComponent(chkEmos)
-                .addContainerGap())
+                .addGap(21, 21, 21))
         );
 
         jLabel6.setText("Efectivo");
@@ -481,28 +1047,43 @@ public class Facturacion extends javax.swing.JFrame {
                 .addGroup(jPanel5Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(jLabel7)
                     .addComponent(tfTalonarioCheque, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 21, Short.MAX_VALUE)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 58, Short.MAX_VALUE)
                 .addGroup(jPanel5Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(lbTotal)
                     .addComponent(tfTotal, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addContainerGap())
         );
 
+        btnAgregar.setFont(new java.awt.Font("Segoe UI", 1, 12)); // NOI18N
+        btnAgregar.setText("+");
+        btnAgregar.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mouseReleased(java.awt.event.MouseEvent evt) {
+                btnAgregarMouseReleased(evt);
+            }
+        });
+
+        btnFacturar.setText("Generar recibo de alquiler");
+        btnFacturar.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mousePressed(java.awt.event.MouseEvent evt) {
+                btnFacturarMousePressed(evt);
+            }
+        });
+
         javax.swing.GroupLayout panel3Layout = new javax.swing.GroupLayout(panel3);
         panel3.setLayout(panel3Layout);
         panel3Layout.setHorizontalGroup(
             panel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-            .addGroup(panel3Layout.createSequentialGroup()
+            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, panel3Layout.createSequentialGroup()
                 .addContainerGap()
-                .addGroup(panel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                .addGroup(panel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
                     .addComponent(btnFacturar, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                    .addComponent(jScrollPane2, javax.swing.GroupLayout.Alignment.TRAILING)
-                    .addGroup(panel3Layout.createSequentialGroup()
+                    .addComponent(jScrollPane2)
+                    .addGroup(javax.swing.GroupLayout.Alignment.LEADING, panel3Layout.createSequentialGroup()
                         .addGroup(panel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                             .addGroup(panel3Layout.createSequentialGroup()
-                                .addComponent(lbNroFacturaLiq3, javax.swing.GroupLayout.PREFERRED_SIZE, 149, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                                .addComponent(lbNroFacturaLiq3, javax.swing.GroupLayout.PREFERRED_SIZE, 190, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                 .addComponent(lbNroFactura, javax.swing.GroupLayout.PREFERRED_SIZE, 149, javax.swing.GroupLayout.PREFERRED_SIZE)
                                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                 .addComponent(dateFecha, javax.swing.GroupLayout.PREFERRED_SIZE, 150, javax.swing.GroupLayout.PREFERRED_SIZE))
@@ -514,7 +1095,7 @@ public class Facturacion extends javax.swing.JFrame {
                                 .addComponent(tfMonto, javax.swing.GroupLayout.PREFERRED_SIZE, 94, javax.swing.GroupLayout.PREFERRED_SIZE)))
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addComponent(btnAgregar, javax.swing.GroupLayout.PREFERRED_SIZE, 39, javax.swing.GroupLayout.PREFERRED_SIZE))
-                    .addGroup(panel3Layout.createSequentialGroup()
+                    .addGroup(javax.swing.GroupLayout.Alignment.LEADING, panel3Layout.createSequentialGroup()
                         .addComponent(jScrollPane6, javax.swing.GroupLayout.PREFERRED_SIZE, 290, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                         .addComponent(jPanel4, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
@@ -533,22 +1114,21 @@ public class Facturacion extends javax.swing.JFrame {
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(jPanel1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(jScrollPane2, javax.swing.GroupLayout.DEFAULT_SIZE, 411, Short.MAX_VALUE)
+                .addComponent(jScrollPane2, javax.swing.GroupLayout.DEFAULT_SIZE, 336, Short.MAX_VALUE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addGroup(panel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addComponent(dateFechaItem, javax.swing.GroupLayout.PREFERRED_SIZE, 25, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addGroup(panel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                         .addComponent(tfDescripcion, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addComponent(tfMonto, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addComponent(btnAgregar, javax.swing.GroupLayout.PREFERRED_SIZE, 25, javax.swing.GroupLayout.PREFERRED_SIZE)))
+                        .addComponent(btnAgregar)))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addGroup(panel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addGroup(panel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
-                        .addComponent(jPanel4, javax.swing.GroupLayout.PREFERRED_SIZE, 103, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addComponent(jScrollPane6))
-                    .addComponent(jPanel5, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                .addComponent(btnFacturar, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addGroup(panel3Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
+                    .addComponent(jPanel4, javax.swing.GroupLayout.PREFERRED_SIZE, 103, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jScrollPane6)
+                    .addComponent(jPanel5, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(btnFacturar, javax.swing.GroupLayout.PREFERRED_SIZE, 35, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addContainerGap())
         );
 
@@ -556,18 +1136,6 @@ public class Facturacion extends javax.swing.JFrame {
 
         panel1.setColorPrimario(new java.awt.Color(255, 255, 255));
         panel1.setColorSecundario(new java.awt.Color(255, 255, 255));
-
-        btnGenerarR.setText("Generar Recibo");
-        btnGenerarR.addMouseListener(new java.awt.event.MouseAdapter() {
-            public void mousePressed(java.awt.event.MouseEvent evt) {
-                btnGenerarRMousePressed(evt);
-            }
-        });
-        btnGenerarR.addKeyListener(new java.awt.event.KeyAdapter() {
-            public void keyPressed(java.awt.event.KeyEvent evt) {
-                btnGenerarRKeyPressed(evt);
-            }
-        });
 
         lbNroFacturaR.setBackground(new java.awt.Color(255, 255, 255));
         lbNroFacturaR.setFont(new java.awt.Font("Arial", 1, 14)); // NOI18N
@@ -591,13 +1159,6 @@ public class Facturacion extends javax.swing.JFrame {
             }
         });
 
-        btnBuscarClienteR.setText("Buscar");
-        btnBuscarClienteR.addMouseListener(new java.awt.event.MouseAdapter() {
-            public void mousePressed(java.awt.event.MouseEvent evt) {
-                btnBuscarClienteRMousePressed(evt);
-            }
-        });
-
         lbDocR.setBackground(new java.awt.Color(255, 255, 255));
         lbDocR.setFont(new java.awt.Font("Arial", 1, 14)); // NOI18N
         lbDocR.setText("DNI");
@@ -618,6 +1179,13 @@ public class Facturacion extends javax.swing.JFrame {
         tfProvinciaR.setEditable(false);
         tfProvinciaR.setFont(new java.awt.Font("Tahoma", 0, 14)); // NOI18N
 
+        btnBuscarClienteRecibo.setText("Buscar");
+        btnBuscarClienteRecibo.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mousePressed(java.awt.event.MouseEvent evt) {
+                btnBuscarClienteReciboMousePressed(evt);
+            }
+        });
+
         javax.swing.GroupLayout jPanel2Layout = new javax.swing.GroupLayout(jPanel2);
         jPanel2.setLayout(jPanel2Layout);
         jPanel2Layout.setHorizontalGroup(
@@ -630,12 +1198,11 @@ public class Facturacion extends javax.swing.JFrame {
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addComponent(tfPersonaR)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(btnBuscarClienteR, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(18, 18, 18)
+                        .addComponent(btnBuscarClienteRecibo, javax.swing.GroupLayout.PREFERRED_SIZE, 119, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                         .addComponent(lbDocR)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                        .addComponent(tfCuitR, javax.swing.GroupLayout.PREFERRED_SIZE, 120, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(12, 12, 12))
+                        .addComponent(tfCuitR, javax.swing.GroupLayout.PREFERRED_SIZE, 120, javax.swing.GroupLayout.PREFERRED_SIZE))
                     .addGroup(jPanel2Layout.createSequentialGroup()
                         .addComponent(lbDireccionR)
                         .addGap(12, 12, 12)
@@ -643,8 +1210,8 @@ public class Facturacion extends javax.swing.JFrame {
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addComponent(tfCiudadR, javax.swing.GroupLayout.PREFERRED_SIZE, 216, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(tfProvinciaR, javax.swing.GroupLayout.DEFAULT_SIZE, 327, Short.MAX_VALUE)
-                        .addContainerGap())))
+                        .addComponent(tfProvinciaR, javax.swing.GroupLayout.DEFAULT_SIZE, 327, Short.MAX_VALUE)))
+                .addGap(6, 6, 6))
         );
         jPanel2Layout.setVerticalGroup(
             jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
@@ -655,7 +1222,7 @@ public class Facturacion extends javax.swing.JFrame {
                     .addComponent(lbPersonaR, javax.swing.GroupLayout.PREFERRED_SIZE, 22, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(lbDocR, javax.swing.GroupLayout.PREFERRED_SIZE, 22, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(tfCuitR, javax.swing.GroupLayout.PREFERRED_SIZE, 23, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(btnBuscarClienteR, javax.swing.GroupLayout.PREFERRED_SIZE, 24, Short.MAX_VALUE))
+                    .addComponent(btnBuscarClienteRecibo))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addGroup(jPanel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(lbDireccionR, javax.swing.GroupLayout.PREFERRED_SIZE, 22, javax.swing.GroupLayout.PREFERRED_SIZE)
@@ -728,6 +1295,13 @@ public class Facturacion extends javax.swing.JFrame {
         tfTotalR.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
         tfTotalR.setText("0");
 
+        btnGenerarR.setText("Generar Recibo");
+        btnGenerarR.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mousePressed(java.awt.event.MouseEvent evt) {
+                btnGenerarRMousePressed(evt);
+            }
+        });
+
         javax.swing.GroupLayout panel1Layout = new javax.swing.GroupLayout(panel1);
         panel1.setLayout(panel1Layout);
         panel1Layout.setHorizontalGroup(
@@ -740,8 +1314,8 @@ public class Facturacion extends javax.swing.JFrame {
                     .addGroup(panel1Layout.createSequentialGroup()
                         .addGroup(panel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                             .addGroup(panel1Layout.createSequentialGroup()
-                                .addComponent(lbNroFacturaLiq2, javax.swing.GroupLayout.PREFERRED_SIZE, 149, javax.swing.GroupLayout.PREFERRED_SIZE)
-                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                                .addComponent(lbNroFacturaLiq2, javax.swing.GroupLayout.PREFERRED_SIZE, 190, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                 .addComponent(lbNroFacturaR, javax.swing.GroupLayout.PREFERRED_SIZE, 149, javax.swing.GroupLayout.PREFERRED_SIZE)
                                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                                 .addComponent(dateFechaR, javax.swing.GroupLayout.PREFERRED_SIZE, 150, javax.swing.GroupLayout.PREFERRED_SIZE))
@@ -781,7 +1355,7 @@ public class Facturacion extends javax.swing.JFrame {
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addGroup(panel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
                     .addComponent(lbConceptoR, javax.swing.GroupLayout.PREFERRED_SIZE, 22, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(jScrollPane3, javax.swing.GroupLayout.DEFAULT_SIZE, 318, Short.MAX_VALUE))
+                    .addComponent(jScrollPane3, javax.swing.GroupLayout.DEFAULT_SIZE, 280, Short.MAX_VALUE))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addGroup(panel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(tfReciboEfe, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
@@ -795,7 +1369,7 @@ public class Facturacion extends javax.swing.JFrame {
                     .addComponent(tfTotalR, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(lbTotalR))
                 .addGap(122, 122, 122)
-                .addComponent(btnGenerarR, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addComponent(btnGenerarR, javax.swing.GroupLayout.PREFERRED_SIZE, 35, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addContainerGap())
         );
 
@@ -804,13 +1378,6 @@ public class Facturacion extends javax.swing.JFrame {
         panel4.setColorPrimario(new java.awt.Color(255, 255, 255));
         panel4.setColorSecundario(new java.awt.Color(255, 255, 255));
         panel4.setEnabled(false);
-
-        btnGenerarLiquidacion.setText("Generar Liquidación");
-        btnGenerarLiquidacion.addMouseListener(new java.awt.event.MouseAdapter() {
-            public void mousePressed(java.awt.event.MouseEvent evt) {
-                btnGenerarLiquidacionMousePressed(evt);
-            }
-        });
 
         dateFechaLiq.setFont(new java.awt.Font("Tahoma", 1, 14)); // NOI18N
 
@@ -850,10 +1417,10 @@ public class Facturacion extends javax.swing.JFrame {
         tfCuitPropietario.setEditable(false);
         tfCuitPropietario.setFont(new java.awt.Font("Tahoma", 0, 14)); // NOI18N
 
-        btnBuscarContratoLiq.setText("Buscar Inmueble");
-        btnBuscarContratoLiq.addMouseListener(new java.awt.event.MouseAdapter() {
+        btnBuscarLiq.setText("Buscar Inmueble");
+        btnBuscarLiq.addMouseListener(new java.awt.event.MouseAdapter() {
             public void mousePressed(java.awt.event.MouseEvent evt) {
-                btnBuscarContratoLiqMousePressed(evt);
+                btnBuscarLiqMousePressed(evt);
             }
         });
 
@@ -875,7 +1442,7 @@ public class Facturacion extends javax.swing.JFrame {
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addComponent(tfCuitPropietario, javax.swing.GroupLayout.PREFERRED_SIZE, 137, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(btnBuscarContratoLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 146, javax.swing.GroupLayout.PREFERRED_SIZE))
+                        .addComponent(btnBuscarLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 146, javax.swing.GroupLayout.PREFERRED_SIZE))
                     .addGroup(jPanel3Layout.createSequentialGroup()
                         .addComponent(tfTipoInmuebleLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 150, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
@@ -899,8 +1466,8 @@ public class Facturacion extends javax.swing.JFrame {
                     .addComponent(lbPersona1, javax.swing.GroupLayout.PREFERRED_SIZE, 22, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(tfCuitPropietario, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(lbDoc1, javax.swing.GroupLayout.PREFERRED_SIZE, 22, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(btnBuscarContratoLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 25, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
+                    .addComponent(btnBuscarLiq))
+                .addContainerGap(8, Short.MAX_VALUE))
         );
 
         tblTalonarioLiq.setModel(new javax.swing.table.DefaultTableModel(
@@ -951,13 +1518,6 @@ public class Facturacion extends javax.swing.JFrame {
         tfMontoLiq.setFont(new java.awt.Font("Tahoma", 1, 14)); // NOI18N
         tfMontoLiq.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
         tfMontoLiq.setText("0");
-
-        btnAgregarLiq.setText("+");
-        btnAgregarLiq.addMouseListener(new java.awt.event.MouseAdapter() {
-            public void mousePressed(java.awt.event.MouseEvent evt) {
-                btnAgregarLiqMousePressed(evt);
-            }
-        });
 
         taObsLiquidacion.setColumns(20);
         taObsLiquidacion.setLineWrap(true);
@@ -1022,24 +1582,38 @@ public class Facturacion extends javax.swing.JFrame {
                 .addGroup(jPanel6Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(tfLiquidacionCheque, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(jLabel5))
-                .addGap(18, 21, Short.MAX_VALUE)
+                .addGap(18, 58, Short.MAX_VALUE)
                 .addGroup(jPanel6Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(lbTotal1)
                     .addComponent(tfTotalLiq, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addContainerGap())
         );
 
+        btnAgregarLiq.setText("+");
+        btnAgregarLiq.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mouseReleased(java.awt.event.MouseEvent evt) {
+                btnAgregarLiqMouseReleased(evt);
+            }
+        });
+
+        btnGenerarLiquidacion.setText("Generar Liquidación");
+        btnGenerarLiquidacion.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mousePressed(java.awt.event.MouseEvent evt) {
+                btnGenerarLiquidacionMousePressed(evt);
+            }
+        });
+
         javax.swing.GroupLayout panel4Layout = new javax.swing.GroupLayout(panel4);
         panel4.setLayout(panel4Layout);
         panel4Layout.setHorizontalGroup(
             panel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addComponent(jPanel3, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-            .addGroup(panel4Layout.createSequentialGroup()
+            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, panel4Layout.createSequentialGroup()
                 .addContainerGap()
-                .addGroup(panel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                .addGroup(panel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
                     .addComponent(btnGenerarLiquidacion, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                    .addComponent(jScrollPane8, javax.swing.GroupLayout.Alignment.TRAILING)
-                    .addGroup(panel4Layout.createSequentialGroup()
+                    .addComponent(jScrollPane8)
+                    .addGroup(javax.swing.GroupLayout.Alignment.LEADING, panel4Layout.createSequentialGroup()
                         .addComponent(dateFechaItemLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 136, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addComponent(tfDescripcionLiq)
@@ -1047,15 +1621,15 @@ public class Facturacion extends javax.swing.JFrame {
                         .addComponent(tfMontoLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 94, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addComponent(btnAgregarLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 39, javax.swing.GroupLayout.PREFERRED_SIZE))
-                    .addGroup(panel4Layout.createSequentialGroup()
-                        .addComponent(lbNroFacturaLiq1, javax.swing.GroupLayout.PREFERRED_SIZE, 149, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
-                        .addComponent(lbNroFacturaLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 149, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(dateFechaLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 150, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(0, 0, Short.MAX_VALUE))
-                    .addGroup(panel4Layout.createSequentialGroup()
-                        .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 290, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addGroup(javax.swing.GroupLayout.Alignment.LEADING, panel4Layout.createSequentialGroup()
+                        .addGroup(panel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
+                            .addComponent(jScrollPane1, javax.swing.GroupLayout.Alignment.LEADING, javax.swing.GroupLayout.PREFERRED_SIZE, 290, javax.swing.GroupLayout.PREFERRED_SIZE)
+                            .addGroup(javax.swing.GroupLayout.Alignment.LEADING, panel4Layout.createSequentialGroup()
+                                .addComponent(lbNroFacturaLiq1, javax.swing.GroupLayout.PREFERRED_SIZE, 190, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                                .addComponent(lbNroFacturaLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 149, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                                .addComponent(dateFechaLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 150, javax.swing.GroupLayout.PREFERRED_SIZE)))
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                         .addComponent(jPanel6, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)))
                 .addContainerGap())
@@ -1071,20 +1645,20 @@ public class Facturacion extends javax.swing.JFrame {
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addComponent(jPanel3, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(jScrollPane8, javax.swing.GroupLayout.DEFAULT_SIZE, 411, Short.MAX_VALUE)
+                .addComponent(jScrollPane8, javax.swing.GroupLayout.DEFAULT_SIZE, 336, Short.MAX_VALUE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addGroup(panel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
                     .addGroup(panel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                         .addComponent(tfDescripcionLiq, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addComponent(tfMontoLiq, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addComponent(btnAgregarLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 25, javax.swing.GroupLayout.PREFERRED_SIZE))
+                        .addComponent(btnAgregarLiq))
                     .addComponent(dateFechaItemLiq, javax.swing.GroupLayout.PREFERRED_SIZE, 25, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addGroup(panel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
                     .addComponent(jPanel6, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                     .addComponent(jScrollPane1))
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(btnGenerarLiquidacion, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addComponent(btnGenerarLiquidacion, javax.swing.GroupLayout.PREFERRED_SIZE, 35, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addContainerGap())
         );
 
@@ -1094,11 +1668,11 @@ public class Facturacion extends javax.swing.JFrame {
         panel2.setLayout(panel2Layout);
         panel2Layout.setHorizontalGroup(
             panel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addComponent(tabComp, javax.swing.GroupLayout.DEFAULT_SIZE, 849, Short.MAX_VALUE)
+            .addComponent(tabComp, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
         );
         panel2Layout.setVerticalGroup(
             panel2Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-            .addComponent(tabComp, javax.swing.GroupLayout.DEFAULT_SIZE, 747, Short.MAX_VALUE)
+            .addComponent(tabComp, javax.swing.GroupLayout.DEFAULT_SIZE, 709, Short.MAX_VALUE)
         );
 
         tabComp.getAccessibleContext().setAccessibleDescription("");
@@ -1119,26 +1693,6 @@ public class Facturacion extends javax.swing.JFrame {
         pack();
         setLocationRelativeTo(null);
     }// </editor-fold>//GEN-END:initComponents
-
-    private void btnBuscarClienteRMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnBuscarClienteRMousePressed
-        ElegirCliente ec = new ElegirCliente(this, true);
-        ec.mostrar("Cliente");
-        if (ec.seleccionado!=null){
-            tfPersonaR.setText(ec.seleccionado.toString());
-            cargarClienteR();
-        }
-    }//GEN-LAST:event_btnBuscarClienteRMousePressed
-
-    private void btnGenerarRKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_btnGenerarRKeyPressed
-
-    }//GEN-LAST:event_btnGenerarRKeyPressed
-
-    private void btnGenerarRMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnGenerarRMousePressed
-        btnGenerarR.setCursor(new Cursor(Cursor.WAIT_CURSOR));        
-        calcularNroComprobantes();
-        this.facturarRecibo();
-        btnGenerarR.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));
-    }//GEN-LAST:event_btnGenerarRMousePressed
 
     private void tfPesosRKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tfPesosRKeyPressed
         if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_ENTER){
@@ -1165,15 +1719,7 @@ public class Facturacion extends javax.swing.JFrame {
         this.tfPesosR.selectAll();
     }//GEN-LAST:event_tfPesosRFocusGained
 
-    private void btnFacturarMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnFacturarMousePressed
-        btnFacturar.setCursor(new Cursor(Cursor.WAIT_CURSOR));        
-        calcularNroComprobantes();
-        this.facturar();
-        btnFacturar.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));
-    }//GEN-LAST:event_btnFacturarMousePressed
-
     private void tblTalonarioKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tblTalonarioKeyPressed
-        // TODO add your handling code here:
         if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE && tblTalonario.getSelectedRow() > 0)
             eliminarProducto(tblTalonario.getSelectedRow());        
     }//GEN-LAST:event_tblTalonarioKeyPressed
@@ -1181,18 +1727,6 @@ public class Facturacion extends javax.swing.JFrame {
     private void tfPersonaRFocusLost(java.awt.event.FocusEvent evt) {//GEN-FIRST:event_tfPersonaRFocusLost
         cargarClienteR();
     }//GEN-LAST:event_tfPersonaRFocusLost
-
-    private void btnAgregarMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnAgregarMousePressed
-        cargarProducto();
-    }//GEN-LAST:event_btnAgregarMousePressed
-
-    private void btnBuscarContratoMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnBuscarContratoMousePressed
-        ElegirAlquiler ea = new ElegirAlquiler(this, true);
-        ea.mostrar(1);
-        if (ea.seleccionado!=null){
-            cargarContrato((Integer) ea.seleccionado.getPrimero());
-        }
-    }//GEN-LAST:event_btnBuscarContratoMousePressed
 
     private void tfMontoFocusGained(java.awt.event.FocusEvent evt) {//GEN-FIRST:event_tfMontoFocusGained
         // TODO add your handling code here:
@@ -1204,29 +1738,10 @@ public class Facturacion extends javax.swing.JFrame {
             cargarProducto();
     }//GEN-LAST:event_tfMontoKeyPressed
 
-    private void btnGenerarLiquidacionMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnGenerarLiquidacionMousePressed
-        btnFacturar.setCursor(new Cursor(Cursor.WAIT_CURSOR));          
-        calcularNroComprobantes();
-        this.facturarLiq();
-        btnFacturar.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));
-    }//GEN-LAST:event_btnGenerarLiquidacionMousePressed
-
     private void tblTalonarioLiqKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tblTalonarioLiqKeyPressed
         if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE && tblTalonarioLiq.getSelectedRow() > 0)
             eliminarProductoLiq(tblTalonarioLiq.getSelectedRow());  
     }//GEN-LAST:event_tblTalonarioLiqKeyPressed
-
-    private void btnBuscarContratoLiqMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnBuscarContratoLiqMousePressed
-        ElegirAlquiler ea = new ElegirAlquiler(this, true);
-        ea.mostrar(2);
-        if (ea.seleccionado!=null){
-            cargarLiquidacion((Integer) ea.seleccionado.getPrimero());
-        }
-    }//GEN-LAST:event_btnBuscarContratoLiqMousePressed
-
-    private void btnAgregarLiqMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnAgregarLiqMousePressed
-        cargarProductoLiq();
-    }//GEN-LAST:event_btnAgregarLiqMousePressed
 
     private void tblTalonarioMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_tblTalonarioMousePressed
         if (evt.getClickCount()==2 && tblTalonario.getSelectedRow()>=0){            
@@ -1270,8 +1785,61 @@ public class Facturacion extends javax.swing.JFrame {
         tfLiquidacionEfe.setSelectionEnd(tfLiquidacionEfe.getText().length());
     }//GEN-LAST:event_tfLiquidacionEfeFocusGained
 
+    private void btnAgregarLiqMouseReleased(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnAgregarLiqMouseReleased
+        cargarProductoLiq();
+    }//GEN-LAST:event_btnAgregarLiqMouseReleased
+
+    private void btnAgregarMouseReleased(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnAgregarMouseReleased
+        cargarProducto();        
+    }//GEN-LAST:event_btnAgregarMouseReleased
+
+    private void btnBuscarInmuebleTalonarioMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnBuscarInmuebleTalonarioMousePressed
+        ElegirAlquiler ea = new ElegirAlquiler(this, true);
+        ea.mostrar(1);
+        if (ea.seleccionado!=null){
+            cargarContrato((Integer) ea.seleccionado.getPrimero());
+        }
+    }//GEN-LAST:event_btnBuscarInmuebleTalonarioMousePressed
+
+    private void btnBuscarClienteReciboMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnBuscarClienteReciboMousePressed
+        ElegirCliente ec = new ElegirCliente(this, true);
+        ec.mostrar("Cliente");
+        if (ec.seleccionado!=null){
+            tfPersonaR.setText(ec.seleccionado.toString());
+            cargarClienteR();
+        }
+    }//GEN-LAST:event_btnBuscarClienteReciboMousePressed
+
+    private void btnBuscarLiqMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnBuscarLiqMousePressed
+        ElegirAlquiler ea = new ElegirAlquiler(this, true);
+        ea.mostrar(2);
+        if (ea.seleccionado!=null){
+            cargarLiquidacion((Integer) ea.seleccionado.getPrimero());
+        }
+    }//GEN-LAST:event_btnBuscarLiqMousePressed
+
+    private void btnGenerarRMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnGenerarRMousePressed
+        btnGenerarR.setCursor(new Cursor(Cursor.WAIT_CURSOR));        
+        calcularNroComprobantes();
+        this.facturarRecibo();
+        btnGenerarR.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));
+    }//GEN-LAST:event_btnGenerarRMousePressed
+
+    private void btnGenerarLiquidacionMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnGenerarLiquidacionMousePressed
+        btnFacturar.setCursor(new Cursor(Cursor.WAIT_CURSOR));          
+        calcularNroComprobantes();
+        this.facturarLiq();
+        btnFacturar.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));        
+    }//GEN-LAST:event_btnGenerarLiquidacionMousePressed
+
+    private void btnFacturarMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnFacturarMousePressed
+        btnFacturar.setCursor(new Cursor(Cursor.WAIT_CURSOR));        
+        calcularNroComprobantes();
+        this.facturar();
+        btnFacturar.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));
+    }//GEN-LAST:event_btnFacturarMousePressed
+
     //--------------------- Talonario  ----------------------------------
-    
     public void facturar(){
         if (controlGeneral()){
             cargarObjetoComprobante();
@@ -2167,14 +2735,14 @@ public class Facturacion extends javax.swing.JFrame {
     }
     
     // Variables declaration - do not modify//GEN-BEGIN:variables
-    private org.edisoncor.gui.button.ButtonAction btnAgregar;
-    private org.edisoncor.gui.button.ButtonAction btnAgregarLiq;
-    private org.edisoncor.gui.button.ButtonAction btnBuscarClienteR;
-    private org.edisoncor.gui.button.ButtonAction btnBuscarContrato;
-    private org.edisoncor.gui.button.ButtonAction btnBuscarContratoLiq;
-    private org.edisoncor.gui.button.ButtonAction btnFacturar;
-    private org.edisoncor.gui.button.ButtonAction btnGenerarLiquidacion;
-    private org.edisoncor.gui.button.ButtonAction btnGenerarR;
+    private javax.swing.JButton btnAgregar;
+    private javax.swing.JButton btnAgregarLiq;
+    private javax.swing.JButton btnBuscarClienteRecibo;
+    private javax.swing.JButton btnBuscarInmuebleTalonario;
+    private javax.swing.JButton btnBuscarLiq;
+    private javax.swing.JButton btnFacturar;
+    private javax.swing.JButton btnGenerarLiquidacion;
+    private javax.swing.JButton btnGenerarR;
     private javax.swing.JCheckBox chkEmos;
     private javax.swing.JCheckBox chkExpensas;
     private javax.swing.JCheckBox chkMunicipal;

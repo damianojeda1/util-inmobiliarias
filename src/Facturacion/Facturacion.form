@@ -59,12 +59,12 @@
       <Layout>
         <DimensionLayout dim="0">
           <Group type="103" groupAlignment="0" attributes="0">
-              <Component id="tabComp" alignment="0" pref="849" max="32767" attributes="0"/>
+              <Component id="tabComp" alignment="0" max="32767" attributes="0"/>
           </Group>
         </DimensionLayout>
         <DimensionLayout dim="1">
           <Group type="103" groupAlignment="0" attributes="0">
-              <Component id="tabComp" alignment="0" pref="747" max="32767" attributes="0"/>
+              <Component id="tabComp" alignment="0" pref="709" max="32767" attributes="0"/>
           </Group>
         </DimensionLayout>
       </Layout>
@@ -97,21 +97,21 @@
                 <DimensionLayout dim="0">
                   <Group type="103" groupAlignment="0" attributes="0">
                       <Component id="jPanel1" max="32767" attributes="0"/>
-                      <Group type="102" attributes="0">
+                      <Group type="102" alignment="1" attributes="0">
                           <EmptySpace max="-2" attributes="0"/>
-                          <Group type="103" groupAlignment="0" attributes="0">
+                          <Group type="103" groupAlignment="1" attributes="0">
                               <Component id="btnFacturar" max="32767" attributes="0"/>
                               <Component id="jScrollPane2" alignment="1" max="32767" attributes="0"/>
-                              <Group type="102" attributes="0">
+                              <Group type="102" alignment="0" attributes="0">
                                   <Group type="103" groupAlignment="0" attributes="0">
                                       <Group type="102" attributes="0">
-                                          <Component id="lbNroFacturaLiq3" min="-2" pref="149" max="-2" attributes="0"/>
-                                          <EmptySpace type="unrelated" max="-2" attributes="0"/>
+                                          <Component id="lbNroFacturaLiq3" min="-2" pref="190" max="-2" attributes="0"/>
+                                          <EmptySpace max="-2" attributes="0"/>
                                           <Component id="lbNroFactura" min="-2" pref="149" max="-2" attributes="0"/>
                                           <EmptySpace max="-2" attributes="0"/>
                                           <Component id="dateFecha" min="-2" pref="150" max="-2" attributes="0"/>
                                       </Group>
-                                      <Group type="102" alignment="0" attributes="0">
+                                      <Group type="102" attributes="0">
                                           <Component id="dateFechaItem" min="-2" pref="136" max="-2" attributes="0"/>
                                           <EmptySpace max="-2" attributes="0"/>
                                           <Component id="tfDescripcion" max="32767" attributes="0"/>
@@ -146,40 +146,30 @@
                           <EmptySpace max="-2" attributes="0"/>
                           <Component id="jPanel1" min="-2" max="-2" attributes="0"/>
                           <EmptySpace min="-2" max="-2" attributes="0"/>
-                          <Component id="jScrollPane2" pref="411" max="32767" attributes="0"/>
+                          <Component id="jScrollPane2" pref="336" max="32767" attributes="0"/>
                           <EmptySpace min="-2" max="-2" attributes="0"/>
                           <Group type="103" groupAlignment="0" attributes="0">
                               <Component id="dateFechaItem" min="-2" pref="25" max="-2" attributes="0"/>
                               <Group type="103" groupAlignment="3" attributes="0">
                                   <Component id="tfDescripcion" alignment="3" min="-2" max="-2" attributes="0"/>
                                   <Component id="tfMonto" alignment="3" min="-2" max="-2" attributes="0"/>
-                                  <Component id="btnAgregar" alignment="3" min="-2" pref="25" max="-2" attributes="0"/>
+                                  <Component id="btnAgregar" alignment="3" min="-2" max="-2" attributes="0"/>
                               </Group>
                           </Group>
                           <EmptySpace max="-2" attributes="0"/>
-                          <Group type="103" groupAlignment="0" attributes="0">
-                              <Group type="103" groupAlignment="0" max="-2" attributes="0">
-                                  <Component id="jPanel4" min="-2" pref="103" max="-2" attributes="0"/>
-                                  <Component id="jScrollPane6" max="32767" attributes="0"/>
-                              </Group>
-                              <Component id="jPanel5" min="-2" max="-2" attributes="0"/>
+                          <Group type="103" groupAlignment="0" max="-2" attributes="0">
+                              <Component id="jPanel4" min="-2" pref="103" max="-2" attributes="0"/>
+                              <Component id="jScrollPane6" alignment="0" max="32767" attributes="0"/>
+                              <Component id="jPanel5" alignment="0" max="32767" attributes="0"/>
                           </Group>
-                          <EmptySpace max="32767" attributes="0"/>
-                          <Component id="btnFacturar" min="-2" max="-2" attributes="0"/>
+                          <EmptySpace min="-2" max="-2" attributes="0"/>
+                          <Component id="btnFacturar" min="-2" pref="35" max="-2" attributes="0"/>
                           <EmptySpace max="-2" attributes="0"/>
                       </Group>
                   </Group>
                 </DimensionLayout>
               </Layout>
               <SubComponents>
-                <Component class="org.edisoncor.gui.button.ButtonAction" name="btnFacturar">
-                  <Properties>
-                    <Property name="text" type="java.lang.String" value="Generar Recibo De Alquiler"/>
-                  </Properties>
-                  <Events>
-                    <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnFacturarMousePressed"/>
-                  </Events>
-                </Component>
                 <Component class="com.toedter.calendar.JDateChooser" name="dateFecha">
                   <Properties>
                     <Property name="font" type="java.awt.Font" editor="org.netbeans.beaninfo.editors.FontEditor">
@@ -235,8 +225,8 @@
                                       <Component id="lbDoc" min="-2" max="-2" attributes="0"/>
                                       <EmptySpace min="-2" max="-2" attributes="0"/>
                                       <Component id="tfCuit" min="-2" pref="137" max="-2" attributes="0"/>
-                                      <EmptySpace min="-2" max="-2" attributes="0"/>
-                                      <Component id="btnBuscarContrato" min="-2" pref="146" max="-2" attributes="0"/>
+                                      <EmptySpace max="-2" attributes="0"/>
+                                      <Component id="btnBuscarInmuebleTalonario" min="-2" pref="146" max="-2" attributes="0"/>
                                   </Group>
                               </Group>
                               <EmptySpace min="-2" max="-2" attributes="0"/>
@@ -259,9 +249,9 @@
                                   <Component id="lbPersona" alignment="3" min="-2" pref="22" max="-2" attributes="0"/>
                                   <Component id="tfCuit" alignment="3" min="-2" max="-2" attributes="0"/>
                                   <Component id="lbDoc" alignment="3" min="-2" pref="22" max="-2" attributes="0"/>
-                                  <Component id="btnBuscarContrato" alignment="3" min="-2" pref="25" max="-2" attributes="0"/>
+                                  <Component id="btnBuscarInmuebleTalonario" alignment="3" min="-2" max="-2" attributes="0"/>
                               </Group>
-                              <EmptySpace max="32767" attributes="0"/>
+                              <EmptySpace pref="8" max="32767" attributes="0"/>
                           </Group>
                       </Group>
                     </DimensionLayout>
@@ -343,12 +333,12 @@
                         </Property>
                       </Properties>
                     </Component>
-                    <Component class="org.edisoncor.gui.button.ButtonAction" name="btnBuscarContrato">
+                    <Component class="javax.swing.JButton" name="btnBuscarInmuebleTalonario">
                       <Properties>
                         <Property name="text" type="java.lang.String" value="Buscar Inmueble"/>
                       </Properties>
                       <Events>
-                        <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnBuscarContratoMousePressed"/>
+                        <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnBuscarInmuebleTalonarioMousePressed"/>
                       </Events>
                     </Component>
                   </SubComponents>
@@ -427,14 +417,6 @@
                     <EventHandler event="keyPressed" listener="java.awt.event.KeyListener" parameters="java.awt.event.KeyEvent" handler="tfMontoKeyPressed"/>
                   </Events>
                 </Component>
-                <Component class="org.edisoncor.gui.button.ButtonAction" name="btnAgregar">
-                  <Properties>
-                    <Property name="text" type="java.lang.String" value="+"/>
-                  </Properties>
-                  <Events>
-                    <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnAgregarMousePressed"/>
-                  </Events>
-                </Component>
                 <Container class="javax.swing.JScrollPane" name="jScrollPane6">
                   <AuxValues>
                     <AuxValue name="autoScrollPane" type="java.lang.Boolean" value="true"/>
@@ -482,7 +464,7 @@
                               <Component id="chkMunicipal" min="-2" max="-2" attributes="0"/>
                               <EmptySpace max="32767" attributes="0"/>
                               <Component id="chkEmos" min="-2" max="-2" attributes="0"/>
-                              <EmptySpace max="-2" attributes="0"/>
+                              <EmptySpace min="-2" pref="21" max="-2" attributes="0"/>
                           </Group>
                       </Group>
                     </DimensionLayout>
@@ -558,7 +540,7 @@
                                   <Component id="jLabel7" alignment="3" min="-2" max="-2" attributes="0"/>
                                   <Component id="tfTalonarioCheque" alignment="3" min="-2" max="-2" attributes="0"/>
                               </Group>
-                              <EmptySpace pref="21" max="32767" attributes="0"/>
+                              <EmptySpace pref="58" max="32767" attributes="0"/>
                               <Group type="103" groupAlignment="3" attributes="0">
                                   <Component id="lbTotal" alignment="3" min="-2" max="-2" attributes="0"/>
                                   <Component id="tfTotal" alignment="3" min="-2" max="-2" attributes="0"/>
@@ -613,6 +595,25 @@
                     </Component>
                   </SubComponents>
                 </Container>
+                <Component class="javax.swing.JButton" name="btnAgregar">
+                  <Properties>
+                    <Property name="font" type="java.awt.Font" editor="org.netbeans.beaninfo.editors.FontEditor">
+                      <Font name="Segoe UI" size="12" style="1"/>
+                    </Property>
+                    <Property name="text" type="java.lang.String" value="+"/>
+                  </Properties>
+                  <Events>
+                    <EventHandler event="mouseReleased" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnAgregarMouseReleased"/>
+                  </Events>
+                </Component>
+                <Component class="javax.swing.JButton" name="btnFacturar">
+                  <Properties>
+                    <Property name="text" type="java.lang.String" value="Generar recibo de alquiler"/>
+                  </Properties>
+                  <Events>
+                    <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnFacturarMousePressed"/>
+                  </Events>
+                </Component>
               </SubComponents>
             </Container>
             <Container class="org.edisoncor.gui.panel.Panel" name="panel1">
@@ -636,15 +637,15 @@
                 <DimensionLayout dim="0">
                   <Group type="103" groupAlignment="0" attributes="0">
                       <Component id="jPanel2" max="32767" attributes="0"/>
-                      <Group type="102" attributes="0">
+                      <Group type="102" alignment="0" attributes="0">
                           <EmptySpace max="-2" attributes="0"/>
                           <Group type="103" groupAlignment="0" attributes="0">
                               <Component id="btnGenerarR" max="32767" attributes="0"/>
                               <Group type="102" attributes="0">
                                   <Group type="103" groupAlignment="0" attributes="0">
-                                      <Group type="102" alignment="0" attributes="0">
-                                          <Component id="lbNroFacturaLiq2" min="-2" pref="149" max="-2" attributes="0"/>
-                                          <EmptySpace type="unrelated" max="-2" attributes="0"/>
+                                      <Group type="102" attributes="0">
+                                          <Component id="lbNroFacturaLiq2" min="-2" pref="190" max="-2" attributes="0"/>
+                                          <EmptySpace max="-2" attributes="0"/>
                                           <Component id="lbNroFacturaR" min="-2" pref="149" max="-2" attributes="0"/>
                                           <EmptySpace max="-2" attributes="0"/>
                                           <Component id="dateFechaR" min="-2" pref="150" max="-2" attributes="0"/>
@@ -697,7 +698,7 @@
                           <EmptySpace min="-2" max="-2" attributes="0"/>
                           <Group type="103" groupAlignment="0" attributes="0">
                               <Component id="lbConceptoR" min="-2" pref="22" max="-2" attributes="0"/>
-                              <Component id="jScrollPane3" pref="318" max="32767" attributes="0"/>
+                              <Component id="jScrollPane3" pref="280" max="32767" attributes="0"/>
                           </Group>
                           <EmptySpace min="-2" max="-2" attributes="0"/>
                           <Group type="103" groupAlignment="3" attributes="0">
@@ -715,22 +716,13 @@
                               <Component id="lbTotalR" alignment="3" min="-2" max="-2" attributes="0"/>
                           </Group>
                           <EmptySpace min="-2" pref="122" max="-2" attributes="0"/>
-                          <Component id="btnGenerarR" min="-2" max="-2" attributes="0"/>
-                          <EmptySpace min="-2" max="-2" attributes="0"/>
+                          <Component id="btnGenerarR" min="-2" pref="35" max="-2" attributes="0"/>
+                          <EmptySpace max="-2" attributes="0"/>
                       </Group>
                   </Group>
                 </DimensionLayout>
               </Layout>
               <SubComponents>
-                <Component class="org.edisoncor.gui.button.ButtonAction" name="btnGenerarR">
-                  <Properties>
-                    <Property name="text" type="java.lang.String" value="Generar Recibo"/>
-                  </Properties>
-                  <Events>
-                    <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnGenerarRMousePressed"/>
-                    <EventHandler event="keyPressed" listener="java.awt.event.KeyListener" parameters="java.awt.event.KeyEvent" handler="btnGenerarRKeyPressed"/>
-                  </Events>
-                </Component>
                 <Component class="javax.swing.JLabel" name="lbNroFacturaR">
                   <Properties>
                     <Property name="background" type="java.awt.Color" editor="org.netbeans.beaninfo.editors.ColorEditor">
@@ -773,12 +765,11 @@
                                       <EmptySpace max="-2" attributes="0"/>
                                       <Component id="tfPersonaR" max="32767" attributes="0"/>
                                       <EmptySpace max="-2" attributes="0"/>
-                                      <Component id="btnBuscarClienteR" min="-2" max="-2" attributes="0"/>
-                                      <EmptySpace type="separate" max="-2" attributes="0"/>
+                                      <Component id="btnBuscarClienteRecibo" min="-2" pref="119" max="-2" attributes="0"/>
+                                      <EmptySpace type="unrelated" max="-2" attributes="0"/>
                                       <Component id="lbDocR" min="-2" max="-2" attributes="0"/>
                                       <EmptySpace type="unrelated" max="-2" attributes="0"/>
                                       <Component id="tfCuitR" min="-2" pref="120" max="-2" attributes="0"/>
-                                      <EmptySpace min="-2" pref="12" max="-2" attributes="0"/>
                                   </Group>
                                   <Group type="102" alignment="0" attributes="0">
                                       <Component id="lbDireccionR" min="-2" max="-2" attributes="0"/>
@@ -788,9 +779,9 @@
                                       <Component id="tfCiudadR" min="-2" pref="216" max="-2" attributes="0"/>
                                       <EmptySpace max="-2" attributes="0"/>
                                       <Component id="tfProvinciaR" pref="327" max="32767" attributes="0"/>
-                                      <EmptySpace max="-2" attributes="0"/>
                                   </Group>
                               </Group>
+                              <EmptySpace min="-2" pref="6" max="-2" attributes="0"/>
                           </Group>
                       </Group>
                     </DimensionLayout>
@@ -803,7 +794,7 @@
                                   <Component id="lbPersonaR" alignment="3" min="-2" pref="22" max="-2" attributes="0"/>
                                   <Component id="lbDocR" alignment="3" min="-2" pref="22" max="-2" attributes="0"/>
                                   <Component id="tfCuitR" alignment="3" min="-2" pref="23" max="-2" attributes="0"/>
-                                  <Component id="btnBuscarClienteR" alignment="3" pref="24" max="32767" attributes="0"/>
+                                  <Component id="btnBuscarClienteRecibo" alignment="3" min="-2" max="-2" attributes="0"/>
                               </Group>
                               <EmptySpace max="-2" attributes="0"/>
                               <Group type="103" groupAlignment="3" attributes="0">
@@ -840,14 +831,6 @@
                       </Properties>
                       <Events>
                         <EventHandler event="focusLost" listener="java.awt.event.FocusListener" parameters="java.awt.event.FocusEvent" handler="tfPersonaRFocusLost"/>
-                      </Events>
-                    </Component>
-                    <Component class="org.edisoncor.gui.button.ButtonAction" name="btnBuscarClienteR">
-                      <Properties>
-                        <Property name="text" type="java.lang.String" value="Buscar"/>
-                      </Properties>
-                      <Events>
-                        <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnBuscarClienteRMousePressed"/>
                       </Events>
                     </Component>
                     <Component class="javax.swing.JLabel" name="lbDocR">
@@ -903,6 +886,14 @@
                           <Font name="Tahoma" size="14" style="0"/>
                         </Property>
                       </Properties>
+                    </Component>
+                    <Component class="javax.swing.JButton" name="btnBuscarClienteRecibo">
+                      <Properties>
+                        <Property name="text" type="java.lang.String" value="Buscar"/>
+                      </Properties>
+                      <Events>
+                        <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnBuscarClienteReciboMousePressed"/>
+                      </Events>
                     </Component>
                   </SubComponents>
                 </Container>
@@ -1013,6 +1004,14 @@
                     <Property name="text" type="java.lang.String" value="0"/>
                   </Properties>
                 </Component>
+                <Component class="javax.swing.JButton" name="btnGenerarR">
+                  <Properties>
+                    <Property name="text" type="java.lang.String" value="Generar Recibo"/>
+                  </Properties>
+                  <Events>
+                    <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnGenerarRMousePressed"/>
+                  </Events>
+                </Component>
               </SubComponents>
             </Container>
             <Container class="org.edisoncor.gui.panel.Panel" name="panel4">
@@ -1037,9 +1036,9 @@
                 <DimensionLayout dim="0">
                   <Group type="103" groupAlignment="0" attributes="0">
                       <Component id="jPanel3" alignment="0" max="32767" attributes="0"/>
-                      <Group type="102" attributes="0">
+                      <Group type="102" alignment="1" attributes="0">
                           <EmptySpace max="-2" attributes="0"/>
-                          <Group type="103" groupAlignment="0" attributes="0">
+                          <Group type="103" groupAlignment="1" attributes="0">
                               <Component id="btnGenerarLiquidacion" max="32767" attributes="0"/>
                               <Component id="jScrollPane8" alignment="1" max="32767" attributes="0"/>
                               <Group type="102" alignment="0" attributes="0">
@@ -1051,16 +1050,17 @@
                                   <EmptySpace max="-2" attributes="0"/>
                                   <Component id="btnAgregarLiq" min="-2" pref="39" max="-2" attributes="0"/>
                               </Group>
-                              <Group type="102" attributes="0">
-                                  <Component id="lbNroFacturaLiq1" min="-2" pref="149" max="-2" attributes="0"/>
-                                  <EmptySpace type="unrelated" max="-2" attributes="0"/>
-                                  <Component id="lbNroFacturaLiq" min="-2" pref="149" max="-2" attributes="0"/>
-                                  <EmptySpace max="-2" attributes="0"/>
-                                  <Component id="dateFechaLiq" min="-2" pref="150" max="-2" attributes="0"/>
-                                  <EmptySpace min="0" pref="0" max="32767" attributes="0"/>
-                              </Group>
                               <Group type="102" alignment="0" attributes="0">
-                                  <Component id="jScrollPane1" min="-2" pref="290" max="-2" attributes="0"/>
+                                  <Group type="103" groupAlignment="1" attributes="0">
+                                      <Component id="jScrollPane1" alignment="0" min="-2" pref="290" max="-2" attributes="0"/>
+                                      <Group type="102" alignment="0" attributes="0">
+                                          <Component id="lbNroFacturaLiq1" min="-2" pref="190" max="-2" attributes="0"/>
+                                          <EmptySpace max="-2" attributes="0"/>
+                                          <Component id="lbNroFacturaLiq" min="-2" pref="149" max="-2" attributes="0"/>
+                                          <EmptySpace max="-2" attributes="0"/>
+                                          <Component id="dateFechaLiq" min="-2" pref="150" max="-2" attributes="0"/>
+                                      </Group>
+                                  </Group>
                                   <EmptySpace max="32767" attributes="0"/>
                                   <Component id="jPanel6" min="-2" max="-2" attributes="0"/>
                               </Group>
@@ -1081,13 +1081,13 @@
                           <EmptySpace min="-2" max="-2" attributes="0"/>
                           <Component id="jPanel3" min="-2" max="-2" attributes="0"/>
                           <EmptySpace min="-2" max="-2" attributes="0"/>
-                          <Component id="jScrollPane8" pref="411" max="32767" attributes="0"/>
+                          <Component id="jScrollPane8" pref="336" max="32767" attributes="0"/>
                           <EmptySpace min="-2" max="-2" attributes="0"/>
                           <Group type="103" groupAlignment="0" max="-2" attributes="0">
                               <Group type="103" alignment="0" groupAlignment="3" attributes="0">
                                   <Component id="tfDescripcionLiq" alignment="3" min="-2" max="-2" attributes="0"/>
                                   <Component id="tfMontoLiq" alignment="3" min="-2" max="-2" attributes="0"/>
-                                  <Component id="btnAgregarLiq" alignment="3" min="-2" pref="25" max="-2" attributes="0"/>
+                                  <Component id="btnAgregarLiq" alignment="3" min="-2" max="-2" attributes="0"/>
                               </Group>
                               <Component id="dateFechaItemLiq" alignment="0" min="-2" pref="25" max="-2" attributes="0"/>
                           </Group>
@@ -1097,21 +1097,13 @@
                               <Component id="jScrollPane1" max="32767" attributes="0"/>
                           </Group>
                           <EmptySpace min="-2" max="-2" attributes="0"/>
-                          <Component id="btnGenerarLiquidacion" min="-2" max="-2" attributes="0"/>
-                          <EmptySpace min="-2" max="-2" attributes="0"/>
+                          <Component id="btnGenerarLiquidacion" min="-2" pref="35" max="-2" attributes="0"/>
+                          <EmptySpace max="-2" attributes="0"/>
                       </Group>
                   </Group>
                 </DimensionLayout>
               </Layout>
               <SubComponents>
-                <Component class="org.edisoncor.gui.button.ButtonAction" name="btnGenerarLiquidacion">
-                  <Properties>
-                    <Property name="text" type="java.lang.String" value="Generar Liquidaci&#xf3;n"/>
-                  </Properties>
-                  <Events>
-                    <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnGenerarLiquidacionMousePressed"/>
-                  </Events>
-                </Component>
                 <Component class="com.toedter.calendar.JDateChooser" name="dateFechaLiq">
                   <Properties>
                     <Property name="font" type="java.awt.Font" editor="org.netbeans.beaninfo.editors.FontEditor">
@@ -1160,8 +1152,8 @@
                                       <Component id="lbDoc1" min="-2" max="-2" attributes="0"/>
                                       <EmptySpace min="-2" max="-2" attributes="0"/>
                                       <Component id="tfCuitPropietario" min="-2" pref="137" max="-2" attributes="0"/>
-                                      <EmptySpace min="-2" max="-2" attributes="0"/>
-                                      <Component id="btnBuscarContratoLiq" min="-2" pref="146" max="-2" attributes="0"/>
+                                      <EmptySpace max="-2" attributes="0"/>
+                                      <Component id="btnBuscarLiq" min="-2" pref="146" max="-2" attributes="0"/>
                                   </Group>
                                   <Group type="102" alignment="0" attributes="0">
                                       <Component id="tfTipoInmuebleLiq" min="-2" pref="150" max="-2" attributes="0"/>
@@ -1191,9 +1183,9 @@
                                   <Component id="lbPersona1" alignment="3" min="-2" pref="22" max="-2" attributes="0"/>
                                   <Component id="tfCuitPropietario" alignment="3" min="-2" max="-2" attributes="0"/>
                                   <Component id="lbDoc1" alignment="3" min="-2" pref="22" max="-2" attributes="0"/>
-                                  <Component id="btnBuscarContratoLiq" alignment="3" min="-2" pref="25" max="-2" attributes="0"/>
+                                  <Component id="btnBuscarLiq" alignment="3" min="-2" max="-2" attributes="0"/>
                               </Group>
-                              <EmptySpace max="32767" attributes="0"/>
+                              <EmptySpace pref="8" max="32767" attributes="0"/>
                           </Group>
                       </Group>
                     </DimensionLayout>
@@ -1275,12 +1267,12 @@
                         </Property>
                       </Properties>
                     </Component>
-                    <Component class="org.edisoncor.gui.button.ButtonAction" name="btnBuscarContratoLiq">
+                    <Component class="javax.swing.JButton" name="btnBuscarLiq">
                       <Properties>
                         <Property name="text" type="java.lang.String" value="Buscar Inmueble"/>
                       </Properties>
                       <Events>
-                        <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnBuscarContratoLiqMousePressed"/>
+                        <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnBuscarLiqMousePressed"/>
                       </Events>
                     </Component>
                   </SubComponents>
@@ -1355,14 +1347,6 @@
                     <Property name="text" type="java.lang.String" value="0"/>
                   </Properties>
                 </Component>
-                <Component class="org.edisoncor.gui.button.ButtonAction" name="btnAgregarLiq">
-                  <Properties>
-                    <Property name="text" type="java.lang.String" value="+"/>
-                  </Properties>
-                  <Events>
-                    <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnAgregarLiqMousePressed"/>
-                  </Events>
-                </Component>
                 <Container class="javax.swing.JScrollPane" name="jScrollPane1">
                   <AuxValues>
                     <AuxValue name="autoScrollPane" type="java.lang.Boolean" value="true"/>
@@ -1424,7 +1408,7 @@
                                   <Component id="tfLiquidacionCheque" alignment="3" min="-2" max="-2" attributes="0"/>
                                   <Component id="jLabel5" alignment="3" min="-2" max="-2" attributes="0"/>
                               </Group>
-                              <EmptySpace type="separate" pref="21" max="32767" attributes="0"/>
+                              <EmptySpace type="separate" pref="58" max="32767" attributes="0"/>
                               <Group type="103" groupAlignment="3" attributes="0">
                                   <Component id="lbTotal1" alignment="3" min="-2" max="-2" attributes="0"/>
                                   <Component id="tfTotalLiq" alignment="3" min="-2" max="-2" attributes="0"/>
@@ -1479,6 +1463,22 @@
                     </Component>
                   </SubComponents>
                 </Container>
+                <Component class="javax.swing.JButton" name="btnAgregarLiq">
+                  <Properties>
+                    <Property name="text" type="java.lang.String" value="+"/>
+                  </Properties>
+                  <Events>
+                    <EventHandler event="mouseReleased" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnAgregarLiqMouseReleased"/>
+                  </Events>
+                </Component>
+                <Component class="javax.swing.JButton" name="btnGenerarLiquidacion">
+                  <Properties>
+                    <Property name="text" type="java.lang.String" value="Generar Liquidaci&#xf3;n"/>
+                  </Properties>
+                  <Events>
+                    <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnGenerarLiquidacionMousePressed"/>
+                  </Events>
+                </Component>
               </SubComponents>
             </Container>
           </SubComponents>

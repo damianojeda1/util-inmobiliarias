@@ -28,6 +28,7 @@ public class ABMContratoA extends javax.swing.JFrame {
 
     public ABMContratoA() {
         initComponents();
+        configurarEstadosContrato();
         setIconImage(new ImageIcon(getClass().getResource("/Recursos/Imagenes/Iconos/DG.png")).getImage());
         //cerrar ventana con esc
         
@@ -1231,24 +1232,79 @@ public class ABMContratoA extends javax.swing.JFrame {
         
     }
     
-    private void editable(boolean b){
-        tfDireccion.setEditable(b);
-        tfDeposito.setEditable(b);
-        tfTipo.setEditable(b);
-        limpiarTabla(this.tblGarante);
-        limpiarTabla(this.tblInquilino);
-        btnAgregarInquilino.setEnabled(b);
-        btnInmueble.setEnabled(b);
-        btnInquilino.setEnabled(b);
-        cbEstado.setEnabled(b);
-        taObs.setEnabled(b);
-        
+    private void editable(boolean habilitado) {
+
+        // Datos del inmueble: se cargan mediante búsqueda
+        tfDireccion.setEditable(false);
+        tfTipo.setEditable(false);
+
+        // Datos del contrato
+        tfNro.setEditable(habilitado);
+        tfDeposito.setEditable(habilitado);
+        tfMonto.setEditable(habilitado);
+        tfComision.setEditable(habilitado);
+        tfReajusteAlq.setEditable(habilitado);
+        tfRecargo.setEditable(habilitado);
+        taObs.setEditable(habilitado);
+
+        // Fechas y condiciones
+        FechaContrato.setEnabled(habilitado);
+        fechaFinContrato.setEnabled(habilitado);
+        cbEstado.setEnabled(habilitado);
+
+        jsDia.setEnabled(habilitado);
+        jsMesesReajuste.setEnabled(habilitado);
+
+        rbtnHonorariosPorc.setEnabled(habilitado);
+        rbtnHonorariosEfe.setEnabled(habilitado);
+        rbtnRecargoPorc.setEnabled(habilitado);
+        rbtnRecargoEfe.setEnabled(habilitado);
+
+        // Personas
+        btnInquilino.setEnabled(habilitado);
+        btnAgregarInquilino.setEnabled(habilitado);
+
+        btnGarante.setEnabled(habilitado);
+        btnAgregarGarante.setEnabled(habilitado);
+
+        tblInquilino.setEnabled(habilitado);
+        tblGarante.setEnabled(habilitado);
+
+        // Inmueble
+        btnInmueble.setEnabled(true);
+        btnVerInmueble.setEnabled(inmueble != null);
+
+        // Acciones
+        btnGuardar.setEnabled(habilitado);
+
+        btnActualizarImportes.setEnabled(
+                habilitado && editado);
     }
+    
     private void limpiarTabla(javax.swing.JTable tabla){
         javax.swing.table.DefaultTableModel modelo = (javax.swing.table.DefaultTableModel) tabla.getModel();
         while(modelo.getRowCount()>0)modelo.removeRow(0);
     }  
 
+    private void configurarEstadosContrato() {
+        cbEstado.setModel(
+            new javax.swing.DefaultComboBoxModel<>(
+                new String[]{
+                    "Vigente",
+                    "Rescindido",
+                    "Finalizado"
+                }
+            )
+        );
+    }
+    
+    private String obtenerEstadoContrato() {
+        Object estado = cbEstado.getSelectedItem();
+        return estado == null
+                ? ""
+                : estado.toString().trim();
+    }
+    
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private com.toedter.calendar.JDateChooser FechaContrato;
