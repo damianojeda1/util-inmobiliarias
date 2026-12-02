@@ -6,6 +6,12 @@ import javax.swing.JOptionPane;
 
 public class AbmSector extends javax.swing.JFrame {
 
+    private final inmobiliaria.inmueble.service.SectorService sectorService =
+            new inmobiliaria.inmueble.service.SectorService(
+                    new inmobiliaria.inmueble.dao.jdbc.JdbcSectorDAO(),
+                    new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                            new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+
     public AbmSector() {
         initComponents();
         this.setIconImage(new ImageIcon(getClass().getResource("/Recursos/Imagenes/Iconos/DG.png")).getImage());
@@ -214,18 +220,17 @@ public class AbmSector extends javax.swing.JFrame {
     public void refrezcarLista(){
         javax.swing.table.DefaultTableModel modelo = (javax.swing.table.DefaultTableModel)this.tblCategoria.getModel();
         while(modelo.getRowCount()>0)modelo.removeRow(0);
-        java.sql.ResultSet rsCategoria = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_sector, nombre_sector \n" +
-                                                                        "  FROM inmobiliaria.sector;");
         try{
-            while (rsCategoria.next()){
+            for (inmobiliaria.inmueble.dto.SectorDTO sector : sectorService.listar()){
                 modelo.setNumRows(this.tblCategoria.getModel().getRowCount() + 1);
                 this.tblCategoria.setModel(modelo);
-                Objetos.Tripla t = new Objetos.Tripla(rsCategoria.getString(1),null,rsCategoria.getString(2));
+                Objetos.Tripla t = new Objetos.Tripla(sector.getId(),null,sector.getNombre());
                 this.tblCategoria.setValueAt(t, this.tblCategoria.getModel().getRowCount()-1, 0);
-            }    
-        } catch (java.sql.SQLException ex) {
+            }
+        } catch (inmobiliaria.inmueble.service.SectorException ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 215 metodo refrezcarLista en la clase AbmSector.java: "+ex);
-        } 
+            JOptionPane.showMessageDialog(this, ex.getMessage());
+        }
     }
     private boolean categoriaPerteneceATabla(String elem){
         for (int i=0; i<this.tblCategoria.getRowCount(); i++){
@@ -238,21 +243,18 @@ public class AbmSector extends javax.swing.JFrame {
     private void nuevaCategoria(){
         if (!this.tfNombreCategoria.getText().isEmpty()){
             if (!this.categoriaPerteneceATabla(this.tfNombreCategoria.getText().trim())){
-                ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.sector(nombre_sector)\n" +
-                                "    VALUES ('"+ this.tfNombreCategoria.getText().trim() +"');");
-                java.sql.ResultSet ultimo = ProcedimientosSQL.SqlMetodo.runQuery("SELECT MAX(id_sector) FROM inmobiliaria.sector;");
                 try{
-                    if (ultimo.next()){
-                        Objetos.Tripla nuevaCategoria = new Objetos.Tripla(ultimo.getInt(1),null,this.tfNombreCategoria.getText());
+                        inmobiliaria.inmueble.dto.SectorDTO sector = sectorService.crear(this.tfNombreCategoria.getText());
+                        Objetos.Tripla nuevaCategoria = new Objetos.Tripla(sector.getId(),null,sector.getNombre());
                         javax.swing.table.DefaultTableModel modelo = (javax.swing.table.DefaultTableModel) this.tblCategoria.getModel();
                         modelo.setNumRows(this.tblCategoria.getModel().getRowCount() + 1);
                         this.tblCategoria.setModel(modelo);
                         this.tblCategoria.setValueAt(nuevaCategoria, this.tblCategoria.getModel().getRowCount()-1, 0);
                         if (Datos.Instancias.getInstance().abmInmuebles != null)
                             Datos.Procedimientos.llenarCBSector(Datos.Instancias.getInstance().abmInmuebles.cbSector);
-                    }   
-                } catch (java.sql.SQLException ex) {
+                } catch (inmobiliaria.inmueble.service.SectorException ex) {
                     Datos.Procedimientos.escribirEnLog("Error en linea 243 metodo nuevaCategoria en la clase AbmSector.java: "+ex);
+                    JOptionPane.showMessageDialog(this, ex.getMessage());
                 }
                 this.tfNombreCategoria.setText("");
                 this.tfNombreCategoria.grabFocus();
@@ -263,12 +265,14 @@ public class AbmSector extends javax.swing.JFrame {
         int row = this.tblCategoria.getSelectedRow();
         if (row > -1){
             Objetos.Tripla t = (Objetos.Tripla) this.tblCategoria.getValueAt(row, 0);
-            ProcedimientosSQL.SqlMetodo.runQuery("DELETE FROM inmobiliaria.sector WHERE id_sector = "+t.getPrimero()+";");
-            javax.swing.table.DefaultTableModel modelo = (javax.swing.table.DefaultTableModel)this.tblCategoria.getModel();
-            int ant = tblCategoria.getRowCount();
-            refrezcarLista();          
-            if (ant==tblCategoria.getRowCount()){
-                JOptionPane.showMessageDialog(this,"No puede eliminar sectores utilizadas por inmuebles");
+            try {
+                sectorService.eliminar(Integer.parseInt(String.valueOf(t.getPrimero())));
+                refrezcarLista();
+                if (Datos.Instancias.getInstance().abmInmuebles != null)
+                    Datos.Procedimientos.llenarCBSector(Datos.Instancias.getInstance().abmInmuebles.cbSector);
+            } catch (inmobiliaria.inmueble.service.SectorException ex) {
+                Datos.Procedimientos.escribirEnLog("Error en metodo eliminarCategoria en la clase AbmSector.java: "+ex);
+                JOptionPane.showMessageDialog(this, ex.getMessage());
             }
         }        
     }

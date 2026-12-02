@@ -7,11 +7,7 @@
 package ABMUsuarios;
 
 import ABM.*;
-import Datos.Procedimientos;
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.ImageIcon;
@@ -25,6 +21,16 @@ import javax.swing.table.DefaultTableModel;
 public class AbmPersonal extends javax.swing.JFrame {
     private boolean esNuevo=true;
     private Integer id;
+    private final inmobiliaria.usuario.service.PersonalUsuarioService personalService =
+            new inmobiliaria.usuario.service.PersonalUsuarioService(
+                    new inmobiliaria.usuario.dao.jdbc.JdbcPersonalUsuarioDAO(),
+                    new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                            new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+    private final inmobiliaria.usuario.service.PersonalUsuarioPersistenciaService persistenciaService =
+            new inmobiliaria.usuario.service.PersonalUsuarioPersistenciaService(
+                    new inmobiliaria.usuario.dao.jdbc.JdbcPersonalUsuarioPersistenciaDAO(),
+                    new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                            new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     /**
      * Creates new form AbmPersonal
      */
@@ -318,7 +324,6 @@ public class AbmPersonal extends javax.swing.JFrame {
 
     private void buttonAction1MousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_buttonAction1MousePressed
         if(esTitular()){
-            System.out.println("existente: "+ existente());
             if(esNuevo)
                 if(!existente())
                     almacenar();
@@ -413,69 +418,49 @@ public class AbmPersonal extends javax.swing.JFrame {
     }
     
     public boolean esTitular(){
-        boolean esTitular = false;
-        String query = "Select tipo_persona FROM inmobiliaria.persona WHERE \n"
-                + "id_persona = "+Datos.Macros.getID_PERSONA()+"";
-        ResultSet rs =SqlMetodo.runQuery(query);
         try {
-            while(rs.next()){
-                if (rs.getString("tipo_persona").equals("Titular") || rs.getString("tipo_persona").equals("Administrador") ){
-                    esTitular = true;
-                }
-            }
-        }catch(SQLException ex) {
+            return personalService.puedeAdministrar(Datos.Macros.getID_PERSONA());
+        }catch(inmobiliaria.usuario.service.PersonalUsuarioException ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 406 metodo esTitular en la clase AbmPersonal.java: "+ex);
+            return false;
         }
-        return esTitular;
     };
     
     private void almacenar(){
-        Integer idPers=0;
         if(control()){
             String tipo = "Titular";
             if (this.cbTipo.getSelectedIndex()==0)
                 tipo = "Empleado";
-            SqlMetodo.runQuery("INSERT INTO inmobiliaria.persona (razonsocial_persona, tipodoc_persona, nrodoc_persona , tipo_persona,\n"
-                    + "mail_persona, id_ciudad_persona) VALUES \n"
-                    + "(initcap('"+tfNombre.getText()+"'), 2, '"+tfNroDoc.getText()+"','"+tipo+"', '"+tfEmail.getText()+"',26317)");            
-            idPers=Procedimientos.obtenerUltimo("id_persona", "persona");            
-//            SqlMetodo.runQuery("INSERT INTO sistemaintegral.direccion(\n" +
-//            "            id_persona_direccion, calle_direccion, tipo_direccion, id_localidad_direccion)\n" +
-//            "    VALUES ("+idPers+", '"+tfDomicilio.getText()+"', 'Particular', '1347');");
-//            SqlMetodo.runQuery("INSERT INTO sistemaintegral.telefono(id_persona_telefono, numero_telefono)\n" +
-//            "    VALUES ("+idPers+", '"+tfTelefono.getText()+"');");
-            SqlMetodo.runQuery("INSERT INTO inmobiliaria.usuario (nombre_usuario, clave_usuario, id_persona_usuario) "
-                    + "VALUES ('"+tfUsuario.getText()+"', '"+tfPass.getText()+"', "+idPers+")");
-            llenarTabla();
-            limpiar();
+            try {
+                persistenciaService.crear(datosFormulario(tipo));
+                llenarTabla();
+                limpiar();
+            } catch (inmobiliaria.usuario.service.PersonalUsuarioException ex) {
+                Datos.Procedimientos.escribirEnLog("Error al crear personal: "+ex);
+                JOptionPane.showMessageDialog(this,ex.getMessage());
+            }
         }
     }
     private void llenarTabla(){  
-        String queryPer = "Select id_persona, razonsocial_persona, nrodoc_persona, nombre_usuario, clave_usuario, tipo_persona, mail_persona\n" +
-//            "(select numero_telefono from sistemaintegral.telefono where id_persona_telefono= id_persona limit 1) as telefono, \n" +
-//            "mail_persona, \n" +
-//            "(SELECT calle_direccion FROM sistemaintegral.direccion WHERE id_persona_direccion= id_persona limit 1) as direccion \n" +
-            "FROM inmobiliaria.persona INNER JOIN inmobiliaria.usuario ON id_persona_usuario=id_persona\n" +
-            "WHERE (tipo_persona='Empleado' OR tipo_persona='Titular') order by razonsocial_persona";
-        ResultSet rs =SqlMetodo.runQuery(queryPer);
         try {
             DefaultTableModel modelo= (DefaultTableModel) tblPersonal.getModel();
             int row = 0;
             modelo.setRowCount(row);
             tblPersonal.setModel(modelo);
-            while(rs.next()){
+            for(inmobiliaria.usuario.dto.PersonalUsuarioDTO personal:personalService.listarActivos()){
                 row=modelo.getRowCount() + 1;
                 modelo.setRowCount(row);
                 tblPersonal.setModel(modelo);
-                Tripla pers = new Tripla(rs.getInt("id_persona"),rs.getString("tipo_persona"),rs.getString("razonsocial_persona"));
+                Tripla pers = new Tripla(personal.getIdPersona(),personal.getTipoPersona(),personal.getNombre());
                 tblPersonal.setValueAt(pers,row - 1,0);
-                tblPersonal.setValueAt(rs.getString("nrodoc_persona"),row - 1,1);
-                tblPersonal.setValueAt(rs.getString("mail_persona"),row - 1,2);
-                tblPersonal.setValueAt(rs.getString("nombre_usuario"),row - 1,3);
-                tblPersonal.setValueAt(rs.getString("clave_usuario"),row - 1,4);             
+                tblPersonal.setValueAt(personal.getNumeroDocumento(),row - 1,1);
+                tblPersonal.setValueAt(personal.getCorreo(),row - 1,2);
+                tblPersonal.setValueAt(personal.getUsuario(),row - 1,3);
+                tblPersonal.setValueAt(personal.getClave(),row - 1,4);
             }
-        } catch (SQLException ex) {
+        } catch (inmobiliaria.usuario.service.PersonalUsuarioException ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 459 metodo llenarTabla en la clase AbmPersonal.java: "+ex);
+            JOptionPane.showMessageDialog(this,ex.getMessage());
         }
     }
     private void llenar(){
@@ -483,29 +468,22 @@ public class AbmPersonal extends javax.swing.JFrame {
         if(row >= 0){
             DefaultTableModel modelo = (DefaultTableModel) tblPersonal.getModel();
             id = (int) ((Tripla)modelo.getValueAt(row, 0)).getPrimero();
-            String query="Select razonsocial_persona, nrodoc_persona, nombre_usuario, clave_usuario, tipo_persona, mail_persona \n" +
-//                "(select numero_telefono from sistemaintegral.telefono where id_persona_telefono= id_persona limit 1) as telefono, \n" +
-//                "mail_persona, \n" +
-//                "(SELECT calle_direccion FROM sistemaintegral.direccion WHERE id_persona_direccion= id_persona limit 1) as direccion \n" +
-                "FROM inmobiliaria.persona INNER JOIN inmobiliaria.usuario ON id_persona_usuario=id_persona\n" +
-                "WHERE (tipo_persona='Empleado' OR tipo_persona='Titular') AND id_persona="+id+" order by razonsocial_persona";
-            ResultSet rs =SqlMetodo.runQuery(query);
             try {
-                if(rs.next()){
-                    tfNombre.setText(rs.getString("razonsocial_persona"));
-                    tfNroDoc.setText(rs.getString("nrodoc_persona"));
-                    tfEmail.setText(rs.getString("mail_persona"));
-//                    tfTelefono.setText(rs.getString("telefono"));
-//                    tfDomicilio.setText(rs.getString("direccion"));
-                    tfUsuario.setText(rs.getString("nombre_usuario"));
-                    tfPass.setText(rs.getString("clave_usuario"));
-                    if (rs.getString("tipo_persona").equals("Titular"))
+                inmobiliaria.usuario.dto.PersonalUsuarioDTO personal=personalService.buscarActivo(id);
+                if(personal!=null){
+                    tfNombre.setText(personal.getNombre());
+                    tfNroDoc.setText(personal.getNumeroDocumento());
+                    tfEmail.setText(personal.getCorreo());
+                    tfUsuario.setText(personal.getUsuario());
+                    tfPass.setText(personal.getClave());
+                    if (personal.getTipoPersona().equals("Titular"))
                         this.cbTipo.setSelectedIndex(1);
                     else
                         this.cbTipo.setSelectedIndex(0);
                 }
-            } catch (SQLException ex) {
+            } catch (inmobiliaria.usuario.service.PersonalUsuarioException ex) {
                 Datos.Procedimientos.escribirEnLog("Error en linea 489 metodo llenar en la clase AbmPersonal.java: "+ex);
+                JOptionPane.showMessageDialog(this,ex.getMessage());
             }
             tfNombre.setEnabled(true);
             tfNroDoc.setEnabled(true);
@@ -520,16 +498,14 @@ public class AbmPersonal extends javax.swing.JFrame {
             String tipo = "Titular";
             if (this.cbTipo.getSelectedIndex()==0)
                 tipo = "Empleado";        
-            String query="UPDATE inmobiliaria.persona SET "
-                    + "razonsocial_persona = '"+tfNombre.getText()+"', nrodoc_persona = '"+tfNroDoc.getText()+"', "
-                    + "mail_persona = '"+tfEmail.getText()+"', tipo_persona='"+tipo+"' WHERE id_persona = "+ idPers;
-            SqlMetodo.runQuery(query);
-            
-            query="UPDATE inmobiliaria.usuario SET "
-                + "nombre_usuario='"+tfUsuario.getText()+"', clave_usuario = '"+tfPass.getText()+"' WHERE id_persona_usuario= "+idPers;
-            SqlMetodo.runQuery(query);
-            llenarTabla();
-            limpiar();        
+            try {
+                persistenciaService.actualizar(idPers,datosFormulario(tipo));
+                llenarTabla();
+                limpiar();
+            } catch (inmobiliaria.usuario.service.PersonalUsuarioException ex) {
+                Datos.Procedimientos.escribirEnLog("Error al editar personal: "+ex);
+                JOptionPane.showMessageDialog(this,ex.getMessage());
+            }
     }
     
     private void borrar(){
@@ -538,10 +514,18 @@ public class AbmPersonal extends javax.swing.JFrame {
             DefaultTableModel modelo = (DefaultTableModel) tblPersonal.getModel();
             Integer idPers = (Integer) ((Tripla)modelo.getValueAt(row, 0)).getPrimero();
             if (!((Tripla)modelo.getValueAt(row, 0)).getSegundo().toString().equals("Titular")){
-                String query="DELETE FROM inmobiliaria.persona WHERE id_persona ="+idPers;
-                SqlMetodo.runQuery(query);
-                limpiar();
-                llenarTabla();
+                try {
+                    new inmobiliaria.persona.service.BajaPersonaService(
+                            new inmobiliaria.persona.dao.jdbc.JdbcBajaPersonaDAO(),
+                            new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                                    new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()))
+                            .desactivar(idPers);
+                    limpiar();
+                    llenarTabla();
+                } catch (inmobiliaria.persona.service.BajaPersonaException ex) {
+                    Datos.Procedimientos.escribirEnLog("Error al desactivar personal: "+ex);
+                    JOptionPane.showMessageDialog(this,ex.getMessage(),"Baja de personal",JOptionPane.WARNING_MESSAGE);
+                }
             }    
         }
     }
@@ -571,17 +555,19 @@ public class AbmPersonal extends javax.swing.JFrame {
     }
     
     private boolean existente(){
-        String query="select razonsocial_persona from inmobiliaria.persona "
-                + "inner join inmobiliaria.usuario on id_persona_usuario = id_persona "
-                + "where razonsocial_persona = '"+tfNombre.getText()+"' or nombre_usuario ='"+tfUsuario.getText()+"'";
-        ResultSet rs = SqlMetodo.runQuery(query);
         try {
-            if(rs.next())
-                return true;
-        } catch (SQLException ex) {
+            return persistenciaService.existeParaAlta(tfNombre.getText(),tfUsuario.getText());
+        } catch (inmobiliaria.usuario.service.PersonalUsuarioException ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 563 metodo existe en la clase AbmPersonal.java: "+ex);
+            JOptionPane.showMessageDialog(this,ex.getMessage());
+            return true;
         }
-        return false;
+    }
+
+    private inmobiliaria.usuario.dto.PersonalUsuarioPersistenciaDTO datosFormulario(String tipo){
+        return new inmobiliaria.usuario.dto.PersonalUsuarioPersistenciaDTO(
+                tfNombre.getText(),tfNroDoc.getText(),tfEmail.getText(),tfUsuario.getText(),
+                tfPass.getText(),tipo,"2",26317);
     }
     /**
      * @param args the command line arguments

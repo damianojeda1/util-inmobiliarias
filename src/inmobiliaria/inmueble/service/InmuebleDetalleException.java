@@ -1,0 +1,1 @@
+package inmobiliaria.inmueble.service;public final class InmuebleDetalleException extends Exception{public InmuebleDetalleException(String m){super(m);}public InmuebleDetalleException(String m,Throwable c){super(m,c);}}

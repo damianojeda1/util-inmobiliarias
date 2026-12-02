@@ -1,0 +1,2 @@
+package inmobiliaria.facturacion.dto;
+public final class PersonaImpresionDTO {private final String nombre,tipoDocumento,numeroDocumento,ciudad,provincia;public PersonaImpresionDTO(String n,String t,String d,String c,String p){nombre=n;tipoDocumento=t;numeroDocumento=d;ciudad=c;provincia=p;}public String getNombre(){return nombre;}public String getTipoDocumento(){return tipoDocumento;}public String getNumeroDocumento(){return numeroDocumento;}public String getCiudad(){return ciudad;}public String getProvincia(){return provincia;}}

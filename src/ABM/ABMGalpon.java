@@ -5,7 +5,6 @@
  */
 package ABM;
 
-import java.sql.ResultSet;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -14,6 +13,7 @@ import javax.swing.JOptionPane;
  * @author Damian
  */
 public class ABMGalpon extends javax.swing.JFrame {
+    private final inmobiliaria.inmueble.service.GalponService galponService=new inmobiliaria.inmueble.service.GalponService(new inmobiliaria.inmueble.dao.jdbc.JdbcGalponDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     Objetos.Inmueble inm;
     boolean editando;
     /**
@@ -284,21 +284,7 @@ public class ABMGalpon extends javax.swing.JFrame {
         } else {
             inm.actualizarDB();
         }        
-        try {
-            ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Galpon' FROM inmobiliaria.galpon WHERE id_inmueble_galpon = "+inm.getId());
-            boolean actualizar = editando && rs.next();
-            if (actualizar){         
-                ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.galpon\n" +
-                    "SET  edificado_galpon="+tfEdificado.getText()+", capacidad_galpon="+tfCapacidad.getText()+", \n" +
-                    "bano_galpon="+tfBanos.getText()+", oficina_galpon="+tfOficinas.getText()+"\n" +
-                    " WHERE id_inmueble_galpon = "+inm.getId()+" ;");
-            } else {
-                ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.galpon(\n" +
-                    "            edificado_galpon, capacidad_galpon, bano_galpon, \n" +
-                    "            oficina_galpon,  id_inmueble_galpon)\n" +
-                    "    VALUES ("+this.tfEdificado.getText()+", "+this.tfCapacidad.getText()+", "+this.tfBanos.getText()+", \n" +
-                    "            "+this.tfOficinas.getText()+", "+this.inm.getId()+");");
-            }    
+        try {galponService.guardar(new inmobiliaria.inmueble.dto.GalponDTO(inm.getId(),Integer.parseInt(tfCapacidad.getText()),Integer.parseInt(tfEdificado.getText()),Integer.parseInt(tfBanos.getText()),Integer.parseInt(tfOficinas.getText()),taObs.getText(),inm.getObservacion()));
         } catch (Exception ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 303 metodo continuar en la clase ABMGalpon.java: "+ex);
         }
@@ -308,18 +294,10 @@ public class ABMGalpon extends javax.swing.JFrame {
         this.dispose();
     }  
     private boolean extraerGalpon(){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_galpon, capacidad_galpon, edificado_galpon, bano_galpon, \n" +
-                                                            "oficina_galpon, observacion_inmueble\n" +
-                                                            "FROM inmobiliaria.galpon "
-                + "INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_galpon WHERE id_inmueble_galpon="+this.inm.getId()+";");
         try {
-            if (rs.next()){
-                tfEdificado.setText(String.valueOf(rs.getInt("edificado_galpon")));
-                tfCapacidad.setText(String.valueOf(rs.getInt("capacidad_galpon")));
-                tfBanos.setText(String.valueOf(rs.getInt("bano_galpon")));
-                tfOficinas.setText(String.valueOf(rs.getInt("oficina_galpon")));
-                if (!rs.getString("observacion_inmueble").isEmpty()){
-                    String [] galpon = rs.getString("observacion_inmueble").split("Galpon: ");
+            inmobiliaria.inmueble.dto.GalponDTO g=galponService.buscar(inm.getId());if(g!=null){tfEdificado.setText(String.valueOf(g.getEdificado()));tfCapacidad.setText(String.valueOf(g.getCapacidad()));tfBanos.setText(String.valueOf(g.getBanos()));tfOficinas.setText(String.valueOf(g.getOficinas()));
+                if (g.getObservacionInmueble()!=null&&!g.getObservacionInmueble().isEmpty()){
+                    String [] galpon = g.getObservacionInmueble().split("Galpon: ");
                     if (galpon.length>1)
                         taObs.setText(galpon[1].split("-")[0]);
                 }

@@ -6,17 +6,30 @@ import Facturacion.Facturacion;
 import Facturacion.Impresion.ImpresionComprobante;
 import Objetos.Tripla;
 import ProcedimientosSQL.SqlMetodo;
+import inmobiliaria.facturacion.dao.jdbc.JdbcAnulacionComprobanteDAO;
+import inmobiliaria.facturacion.dao.jdbc.JdbcListadoComprobanteDAO;
+import inmobiliaria.facturacion.dto.ComprobanteListadoDTO;
+import inmobiliaria.facturacion.service.AnulacionComprobanteService;
+import inmobiliaria.facturacion.service.FacturacionException;
+import inmobiliaria.facturacion.service.ListadoComprobanteException;
+import inmobiliaria.facturacion.service.ListadoComprobanteService;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
 import java.io.IOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 import javax.swing.RowFilter;
@@ -26,12 +39,21 @@ import javax.swing.table.TableRowSorter;
 
 public class MisComprobantes extends javax.swing.JFrame {
 
+    private final AnulacionComprobanteService anulacionService =
+            new AnulacionComprobanteService(new JdbcAnulacionComprobanteDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final ListadoComprobanteService listadoService =
+            new ListadoComprobanteService(new JdbcListadoComprobanteDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     public MisComprobantes() {
         initComponents();
         this.setIconImage(new ImageIcon(getClass().getResource("/Recursos/Imagenes/Iconos/DG.png")).getImage());  
         filtroComps = new TableRowSorter<>(tblComprobantes.getModel());
         tblComprobantes.setRowSorter(filtroComps);
         filtroComps.setRowFilter(null);
+        tblComprobantes.setDefaultEditor(Float.class, null);
     }
     
     private TableRowSorter<TableModel> filtroComps;
@@ -276,7 +298,7 @@ public class MisComprobantes extends javax.swing.JFrame {
             String[] aux = text.replace("*", "").split(" ");
             for (int i = 0; i < aux.length; i++) {
                 // El string que esta al principio, es para que no joda el case sensitive
-                listaFiltros.add(RowFilter.regexFilter("(?i)" + aux[i], 0, 1));
+                listaFiltros.add(RowFilter.regexFilter("(?i)" + Pattern.quote(aux[i]), 0, 1));
             }
             filtroComps.setRowFilter(RowFilter.andFilter(listaFiltros));            
         } else {
@@ -290,88 +312,63 @@ public class MisComprobantes extends javax.swing.JFrame {
         
     private void llenarTabla(){
         tfBuscar.setText("");
-        filtroComps.setRowFilter(null); 
-        
-        
-        javax.swing.table.DefaultTableModel modelo = (javax.swing.table.DefaultTableModel) tblComprobantes.getModel();         
-        while(modelo.getRowCount()>0)modelo.removeRow(0);           
-        
-        ResultSet rs = SqlMetodo.runQuery(
-            " SELECT * FROM ( SELECT id_comprobante as id, fecha_comprobante as fecha, \n" +
-            "      (CASE WHEN id_persona = 1 THEN '-'\n" +
-            "            ELSE razonsocial_persona \n" +
-            "       END) as nombreInq, \n" +
-            "       tipo_comprobante as tipo, nro_comprobante as nro, total_comprobante as total, '' as nombreProp\n" +
-            "   FROM inmobiliaria.comprobante       \n" +
-            "   INNER JOIN inmobiliaria.persona on id_cliente_comprobante = id_persona    \n" +
-            "   WHERE fecha_comprobante >= '"+fechaDesde.getDate()+"' and fecha_comprobante <= '"+fechaHasta.getDate()+"' AND estado_comprobante <> 'Anulado' \n" +
-            "\n" +
-            " UNION  \n" +
-            "\n" +
-            " SELECT id_comprobantealquiler as id, fecha_comprobantealquiler as fecha, inq.razonsocial_persona as nombreInq\n" +
-            "      , tipo_comprobantealquiler as tipo, nro_comprobantealquiler as nro, total_comprobantealquiler as total \n" +
-            "      , prop.razonsocial_persona as nombreProp\n" +
-            "   FROM inmobiliaria.comprobantealquiler       \n" +
-            "   INNER JOIN inmobiliaria.contratoalquiler on id_contratoalquiler_comprobantealquiler = id_contratoalquiler\n" +
-            "   INNER JOIN inmobiliaria.persona inq on id_inquilino_contratoalquiler = inq.id_persona\n" +
-            "   INNER JOIN inmobiliaria.inmueble on id_inmueble_contratoalquiler = id_inmueble\n" +
-            "   INNER JOIN inmobiliaria.persona prop on id_propietario_inmueble = prop.id_persona \n" +
-            "   WHERE fecha_comprobantealquiler >= '"+fechaDesde.getDate()+"' and fecha_comprobantealquiler <= '"+fechaHasta.getDate()+"' AND estado_comprobantealquiler <> 'Anulado') as tabla \n" +
-            " ORDER BY tabla.fecha DESC");
+        filtroComps.setRowFilter(null);
+        DefaultTableModel modelo = (DefaultTableModel) tblComprobantes.getModel();
+        modelo.setRowCount(0);
         try {
-            while(rs.next()){
-                modelo.setNumRows(tblComprobantes.getModel().getRowCount() + 1);
-                tblComprobantes.setModel(modelo);
-
-                tblComprobantes.setValueAt(new Tripla(rs.getInt("id"),rs.getString("tipo"),new SimpleDateFormat("dd/MM/yyyy").format(rs.getDate("fecha"))), tblComprobantes.getModel().getRowCount()-1, 0);  
-                if (rs.getString("tipo").equals("Liquidacion")){
-                    tblComprobantes.setValueAt(rs.getString("nombreProp"), tblComprobantes.getModel().getRowCount()-1, 1);
-                } else {
-                    tblComprobantes.setValueAt(rs.getString("nombreInq"), tblComprobantes.getModel().getRowCount()-1, 1);
-                }
-                tblComprobantes.setValueAt(rs.getString("tipo")+"  0001-"+Procedimientos.completaConCero(rs.getString("nro"), 8), tblComprobantes.getModel().getRowCount()-1, 2);
-                tblComprobantes.setValueAt(rs.getFloat("total"), tblComprobantes.getModel().getRowCount()-1, 3);                                
+            List<ComprobanteListadoDTO> comprobantes = listadoService.listarActivos(
+                    toLocalDate(fechaDesde.getDate()), toLocalDate(fechaHasta.getDate()));
+            for (ComprobanteListadoDTO comprobante : comprobantes) {
+                modelo.addRow(new Object[]{
+                    new Tripla(comprobante.getId(), comprobante.getTipo(),
+                            comprobante.getFecha() == null ? "" : DATE_FORMAT.format(comprobante.getFecha())),
+                    comprobante.getPersona(),
+                    comprobante.getTipo() + "  0001-" + Procedimientos.completaConCero(
+                            Integer.toString(comprobante.getNumero()), 8),
+                    comprobante.getTotal()});
             }
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            Datos.Procedimientos.escribirEnLog("PANTALLAPRINCIPAL - 1072 -"+ex.toString());
+        } catch (ListadoComprobanteException ex) {
+            Datos.Procedimientos.escribirEnLog("Error al listar comprobantes: " + ex);
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Comprobantes",
+                    JOptionPane.WARNING_MESSAGE);
         } 
+    }
+
+    private LocalDate toLocalDate(Date date) {
+        return date == null ? null : date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
     }
     
     private void anular(int row){
         Tripla comp = (Tripla) this.tblComprobantes.getValueAt(row, 0);
         String tipo = comp.getSegundo().toString();
-        switch (tipo){
+        try {
+          switch (tipo){
             case "Recibo X": 
                 if (JOptionPane.showConfirmDialog(rootPane, 
                     "¿Está seguro que desea anular el comprobante nro "+(String) this.tblComprobantes.getValueAt(row, 2)+"?", 
                     "Sistema", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION){ 
-                    Tripla tripla = (Tripla) this.tblComprobantes.getValueAt(row, 0);
-                    SqlMetodo.runQuery("UPDATE inmobiliaria.comprobante SET estado_comprobante= 'Anulado' "
-                            + " WHERE id_comprobante="+tripla.getPrimero()+"");
-                    DefaultTableModel m = (DefaultTableModel) tblComprobantes.getModel();
-                    m.removeRow(row);
-                    tblComprobantes.setModel(m);
+                    anulacionService.anularReciboGeneral((Integer) comp.getPrimero());
+                    llenarTabla();
                 }                    
                 break;
             case "Liquidacion":
                 if (JOptionPane.showConfirmDialog(rootPane, 
                     "¿Está seguro que desea anular la liquidacion nro "+(String) this.tblComprobantes.getValueAt(row, 2)+"?", 
                     "Sistema", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION){ 
-                    Tripla tripla = (Tripla) this.tblComprobantes.getValueAt(row, 0);
-                    SqlMetodo.runQuery("UPDATE inmobiliaria.comprobantealquiler SET estado_comprobantealquiler= 'Anulado'  "
-                        + " WHERE id_comprobantealquiler="+tripla.getPrimero()+";"
-                        + " UPDATE inmobiliaria.comprobantealquiler SET id_comprobante_liquidacion=0 WHERE id_comprobante_liquidacion="+tripla.getPrimero());
-                    DefaultTableModel m = (DefaultTableModel) tblComprobantes.getModel();
-                    m.removeRow(row);
-                    tblComprobantes.setModel(m);
+                    anulacionService.anularLiquidacion((Integer) comp.getPrimero());
+                    llenarTabla();
                 }
                 break;
             case "Recibo de Alquiler":
                 JOptionPane.showMessageDialog(this, "Para anular un Recibo de alquiler debe ir movimientos del contrato, desde el menú 'Contratos'");                    
                 break;
 
-        } 
+          }
+        } catch (FacturacionException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "No se pudo anular",
+                    JOptionPane.WARNING_MESSAGE);
+            llenarTabla();
+        }
     }
     
     public void mostrar(){

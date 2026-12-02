@@ -5,7 +5,6 @@
  */
 package ABM;
 
-import java.sql.ResultSet;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -14,6 +13,7 @@ import javax.swing.JOptionPane;
  * @author Damian
  */
 public class ABMDepto extends javax.swing.JFrame {
+    private final inmobiliaria.inmueble.service.DepartamentoService departamentoService = new inmobiliaria.inmueble.service.DepartamentoService(new inmobiliaria.inmueble.dao.jdbc.JdbcDepartamentoDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     Objetos.Inmueble inm;
     boolean editando;
     /**
@@ -464,26 +464,7 @@ public class ABMDepto extends javax.swing.JFrame {
             inm.actualizarDB();
         }  
         try {
-            ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Departamento' FROM inmobiliaria.departamento WHERE id_inmueble_departamento = "+inm.getId());
-            boolean actualizar = editando && rs.next();
-            if (actualizar){
-                ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.departamento\n" +
-                "SET  edificado_departamento="+tfEdificado.getText()+", expensa_departamento="+tfExpensas.getText()+", dpto_departamento='"+tfDpto.getText()+"',\n" +
-                "banos_departamento="+tfBano.getText()+", ambiente_departamento="+tfAmbientes.getText()+", balcon_departamento="+rbtnBalconS.isSelected()+", \n" +
-                "dormitorio_departamento="+tfDorm.getText()+", asador_departamento="+rbtnAsadorS.isSelected()+", piso_departamento="+cbPiso.getSelectedIndex()+", \n" +
-                "cochera_departamento="+rbtnCocheraS.isSelected()+"\n" +
-                " WHERE id_inmueble_departamento = "+inm.getId()+" ;");
-            } else {
-                ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.departamento(\n" +
-                    "            edificado_departamento, expensa_departamento, \n" +
-                    "            banos_departamento, ambiente_departamento, balcon_departamento, \n" +
-                    "            dormitorio_departamento, asador_departamento, piso_departamento, \n" +
-                    "            cochera_departamento, id_inmueble_departamento, dpto_departamento)\n" +
-                    "    VALUES ("+this.tfEdificado.getText()+", "+this.tfExpensas.getText()+", "+this.tfBano.getText()+", \n" +
-                    "            "+this.tfAmbientes.getText()+", "+this.rbtnBalconS.isSelected()+", \n" +
-                    "            "+this.tfDorm.getText()+", "+this.rbtnAsadorS.isSelected()+", "+this.cbPiso.getSelectedIndex()+", \n" +
-                    "            "+this.rbtnCocheraS.isSelected()+", "+this.inm.getId()+", '"+tfDpto.getText()+"');");
-            }
+            departamentoService.guardar(datosDepartamento());
         }catch(Exception ex){
             Datos.Procedimientos.escribirEnLog("Error en linea 468 metodo continuar en la clase ABMDepto.java: "+ex);
         }            
@@ -494,35 +475,25 @@ public class ABMDepto extends javax.swing.JFrame {
     
     //BLOQUE DE EDICION
     private boolean extraerDepto(){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_departamento, edificado_departamento, expensa_departamento, \n" +
-                                        "banos_departamento, ambiente_departamento, balcon_departamento, \n" +
-                                        "dormitorio_departamento, asador_departamento, piso_departamento, \n" +
-                                        "cochera_departamento, observacion_inmueble, dpto_departamento\n" +
-                                        "FROM inmobiliaria.departamento INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_departamento WHERE id_inmueble_departamento="+this.inm.getId()+";");
         try {
-            if (rs.next()){
+            inmobiliaria.inmueble.dto.DepartamentoDTO d=departamentoService.buscar(inm.getId());
+            if (d!=null){
                 
-                if (!rs.getString("observacion_inmueble").isEmpty()){
-                    String [] obs = rs.getString("observacion_inmueble").split("Departamento: ");
+                if (d.getObservacionInmueble()!=null&&!d.getObservacionInmueble().isEmpty()){
+                    String [] obs = d.getObservacionInmueble().split("Departamento: ");
                     if (obs.length>1)
                         taObs.setText(obs[1].split("-")[0]);
                 }
-                tfEdificado.setText(String.valueOf(rs.getInt("edificado_departamento")));
-                tfExpensas.setText(String.valueOf(rs.getInt("expensa_departamento")));
-                tfAmbientes.setText(rs.getString("ambiente_departamento"));
-                tfDorm.setText(rs.getString("dormitorio_departamento"));
-                tfBano.setText(rs.getString("banos_departamento"));
-                cbPiso.setSelectedIndex(rs.getInt("piso_departamento"));
-                tfDpto.setText(rs.getString("dpto_departamento"));
-                if (rs.getBoolean("asador_departamento"))
+                tfEdificado.setText(d.getEdificado().toPlainString()); tfExpensas.setText(d.getExpensa()==null?"0":d.getExpensa().toPlainString()); tfAmbientes.setText(String.valueOf(d.getAmbientes())); tfDorm.setText(String.valueOf(d.getDormitorios())); tfBano.setText(String.valueOf(d.getBanos())); cbPiso.setSelectedIndex(d.getPiso()); tfDpto.setText(d.getDepartamento());
+                if (d.isAsador())
                     this.rbtnAsadorS.setSelected(true);
                 else
                     this.rbtnAsadorN.setSelected(true);
-                if (rs.getBoolean("balcon_departamento"))
+                if (d.isBalcon())
                     this.rbtnBalconS.setSelected(true);
                 else
                     this.rbtnBalconN.setSelected(true);
-                if (rs.getBoolean("cochera_departamento"))
+                if (d.isCochera())
                     this.rbtnCocheraS.setSelected(true);
                 else
                     this.rbtnCocheraN.setSelected(true);
@@ -535,6 +506,7 @@ public class ABMDepto extends javax.swing.JFrame {
             return false;
         }
     }
+    private inmobiliaria.inmueble.dto.DepartamentoDTO datosDepartamento(){return new inmobiliaria.inmueble.dto.DepartamentoDTO(inm.getId(),new java.math.BigDecimal(tfEdificado.getText()),new java.math.BigDecimal(tfExpensas.getText()),Integer.parseInt(tfBano.getText()),Integer.parseInt(tfAmbientes.getText()),rbtnBalconS.isSelected(),Integer.parseInt(tfDorm.getText()),rbtnAsadorS.isSelected(),cbPiso.getSelectedIndex(),rbtnCocheraS.isSelected(),tfDpto.getText(),"",inm.getObservacion());}
     
     public void mostrar(Objetos.Inmueble inm, boolean editando){
         setVisible(true);

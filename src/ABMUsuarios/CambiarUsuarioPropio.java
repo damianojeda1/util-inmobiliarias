@@ -5,12 +5,7 @@
  */
 package ABMUsuarios;
 
-import ABM.*;
 import Datos.Macros;
-import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -20,6 +15,11 @@ import javax.swing.JOptionPane;
  */
 public class CambiarUsuarioPropio extends javax.swing.JFrame {
     String pass;
+    private final inmobiliaria.usuario.service.CredencialUsuarioService credencialService =
+            new inmobiliaria.usuario.service.CredencialUsuarioService(
+                    new inmobiliaria.usuario.dao.jdbc.JdbcCredencialUsuarioDAO(),
+                    new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                            new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     /**
      * Creates new form pantallaABMCategoria
      */
@@ -209,11 +209,15 @@ public class CambiarUsuarioPropio extends javax.swing.JFrame {
 
     private void guardar(){
         if (controlesOk()){
-            ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.usuario\n" +
-            "   SET nombre_usuario='"+tfUsuario.getText()+"', clave_usuario='"+pfNueva1.getText()+"'\n" +
-            " WHERE id_usuario="+Macros.getID_USUARIO()+";");
-            JOptionPane.showMessageDialog(this, "Usuario Modificado '"+tfUsuario.getText()+"'");
-            this.dispose();
+            try {
+                credencialService.cambiar(Macros.getID_USUARIO(), pass,
+                        tfUsuario.getText(), pfNueva1.getText());
+                JOptionPane.showMessageDialog(this, "Usuario Modificado '"+tfUsuario.getText()+"'");
+                this.dispose();
+            } catch (inmobiliaria.usuario.service.CredencialUsuarioException ex) {
+                Datos.Procedimientos.escribirEnLog("Error al modificar el usuario propio: "+ex);
+                JOptionPane.showMessageDialog(this, ex.getMessage());
+            }
         }
     }
     
@@ -249,15 +253,13 @@ public class CambiarUsuarioPropio extends javax.swing.JFrame {
     }
     
     public void mostrar(){
-        ResultSet rs = SqlMetodo.runQuery("SELECT nombre_usuario, clave_usuario FROM inmobiliaria.usuario WHERE id_usuario="+Macros.getID_USUARIO());
         try {
-            if (rs.next()){
-                tfUsuario.setText(rs.getString("nombre_usuario"));
-                pass = rs.getString("clave_usuario");
-                this.setVisible(true);
-            }
-        } catch (SQLException ex) {
-            ex.printStackTrace();
+            inmobiliaria.usuario.dto.CredencialUsuarioDTO credencial=
+                    credencialService.obtener(Macros.getID_USUARIO());
+            tfUsuario.setText(credencial.getNombre());
+            pass = credencial.getClave();
+            this.setVisible(true);
+        } catch (inmobiliaria.usuario.service.CredencialUsuarioException ex) {
             JOptionPane.showMessageDialog(this, "Error en base de datos, No se puede cambiar el usuario");
             Datos.Procedimientos.escribirEnLog("Error en linea 240 en mostrar de cambiarUsuarioPropio: "+ex.toString());
         }         

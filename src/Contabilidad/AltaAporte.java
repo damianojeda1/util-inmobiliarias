@@ -5,6 +5,13 @@
  */
 package Contabilidad;
 
+import inmobiliaria.contabilidad.dao.jdbc.JdbcMovimientoCajaDAO;
+import inmobiliaria.contabilidad.service.MovimientoCajaException;
+import inmobiliaria.contabilidad.service.MovimientoCajaService;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -13,6 +20,9 @@ import javax.swing.JOptionPane;
  * @author Damian
  */
 public class AltaAporte extends javax.swing.JDialog {
+    private final MovimientoCajaService movimientoService = new MovimientoCajaService(
+            new JdbcMovimientoCajaDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
 
     /**
      * Creates new form AltaEgreso
@@ -53,19 +63,19 @@ public class AltaAporte extends javax.swing.JDialog {
             this.tfResponsable.grabFocus();
             return false;
         }        
-        if (!Datos.Procedimientos.isNumber(this.tfPrecio.getText())){
-            JOptionPane.showMessageDialog(this, "Ingrese un valor válido");
-            this.tfPrecio.setText("");
-            this.tfPrecio.grabFocus();
-            return false;
-        }else{
-            if (Float.parseFloat(this.tfPrecio.getText()) <= 0.0f){
+        try {
+            if (new BigDecimal(this.tfPrecio.getText().trim()).signum() <= 0) {
                 JOptionPane.showMessageDialog(this, "Ingrese un valor mayor a cero");
                 this.tfPrecio.setText("");
                 this.tfPrecio.grabFocus();
                 return false;
             }
-        }            
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Ingrese un valor válido");
+            this.tfPrecio.setText("");
+            this.tfPrecio.grabFocus();
+            return false;
+        }
         return true;
     }
 
@@ -216,8 +226,7 @@ public class AltaAporte extends javax.swing.JDialog {
     private void btnGuardarMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnGuardarMousePressed
         // TODO add your handling code here:
         if (controlesOk()){
-            altaAporte();
-            this.dispose();
+            if (altaAporte()) this.dispose();
         }
     }//GEN-LAST:event_btnGuardarMousePressed
 
@@ -233,14 +242,18 @@ public class AltaAporte extends javax.swing.JDialog {
         }
     }//GEN-LAST:event_tfResponsableKeyPressed
     
-    private void altaAporte(){
-        String sql="INSERT INTO inmobiliaria.movimiento(\n" +
-                    "descripcion_movimiento, tipo_movimiento, persona_movimiento, \n" +
-                    "monto_movimiento, id_usuario_movimiento)\n" +
-                    "VALUES ( 'Aporte - "+tfDescripcion.getText()+"', 'Ingreso', '"+tfResponsable.getText()+"', \n" +
-                    tfPrecio.getText()+" , "+Datos.Macros.getID_USUARIO()+");";
-        ProcedimientosSQL.SqlMetodo.runQuery(sql);
-        Datos.Instancias.getInstance().pantallaPrincipal.llenarTablasCaja();
+    private boolean altaAporte(){
+        try {
+            movimientoService.registrarAporte(tfDescripcion.getText(), tfResponsable.getText(),
+                    new BigDecimal(tfPrecio.getText().trim()), LocalDate.now(),
+                    Datos.Macros.getID_USUARIO());
+            Datos.Instancias.getInstance().pantallaPrincipal.llenarTablasCaja();
+            return true;
+        } catch (MovimientoCajaException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "No se pudo guardar",
+                    JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
     }
     /**
      * @param args the command line arguments

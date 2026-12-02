@@ -1,12 +1,8 @@
 package ABM;
 
 import Datos.Instancias;
-import static Datos.Procedimientos.obtenerUltimo;
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
 import java.awt.event.KeyEvent;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.ImageIcon;
@@ -66,32 +62,9 @@ public class AbmPersona extends javax.swing.JFrame {
     }
     
     private void seleccionar(String nombre){
-        try {
-            ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_persona, razonsocial_persona, tipodoc_persona, nrodoc_persona, \n" +
-                            "       telefono_persona, mail_persona, direccion_persona, estado_persona, \n" +
-                            "       tipo_persona, id_ciudad, nombre_ciudad, id_provincia, nombre_provincia\n" +
-                            "  FROM inmobiliaria.persona INNER JOIN inmobiliaria.ciudad ON id_ciudad=id_ciudad_persona" +
-                            "  INNER JOIN inmobiliaria.provincia ON id_provincia=id_provincia_ciudad WHERE razonsocial_persona='"+nombre+"' AND tipo_persona='Cliente' AND estado_persona=TRUE");
-            if (rs.next()){                 
-                personaSeleccionada = rs.getInt("id_persona");
-                this.tfNombre.setText(rs.getString("razonsocial_persona"));
-                this.tfDNI.setText(rs.getString("nrodoc_persona"));
-                this.tfMail.setText(rs.getString("mail_persona"));
-                this.tfTel.setText(rs.getString("telefono_persona"));
-                this.tfDomicilio.setText(rs.getString("direccion_persona"));
-                Tripla prov = new Tripla(rs.getInt("id_provincia"),null,rs.getString("nombre_provincia"));
-                this.cbProvincia.setSelectedItem(prov);                
-                Tripla loc = new Tripla(rs.getInt("id_ciudad"),null,rs.getString("nombre_ciudad"));
-                this.cbLocalidad.setSelectedItem(loc);    
-            } else {
-                personaSeleccionada = -1;
-                this.ponerTodoEnBlanco(false);
-            }
-        } catch (Exception e) {
-            Datos.Procedimientos.escribirEnLog("Error en linea 81 metodo seleccionar en la clase AbmPersona.java: "+e);
-        }
+        try{inmobiliaria.persona.dto.PersonaDetalleDTO p=personaDetalleService().buscar(nombre);if(p==null){personaSeleccionada=-1;ponerTodoEnBlanco(false);return;}personaSeleccionada=p.getId();tfNombre.setText(p.getNombre());tfDNI.setText(p.getDocumento());tfMail.setText(p.getMail());tfTel.setText(p.getTelefono());tfDomicilio.setText(p.getDireccion());cbProvincia.setSelectedItem(new Tripla(p.getProvincia(),null,p.getNombreProvincia()));cbLocalidad.setSelectedItem(new Tripla(p.getCiudad(),null,p.getNombreCiudad()));}catch(inmobiliaria.persona.service.BajaPersonaException e){Datos.Procedimientos.escribirEnLog("Error cargando persona: "+e);JOptionPane.showMessageDialog(this,e.getMessage());}
     }
-
+    private inmobiliaria.persona.service.PersonaDetalleService personaDetalleService(){return new inmobiliaria.persona.service.PersonaDetalleService(new inmobiliaria.persona.dao.jdbc.JdbcPersonaDetalleDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));}
     @SuppressWarnings("unchecked")
     // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
     private void initComponents() {
@@ -520,56 +493,40 @@ public class AbmPersona extends javax.swing.JFrame {
             return false;
         }
         else{
-            ResultSet rs = SqlMetodo.runQuery("SELECT id_persona FROM inmobiliaria.persona WHERE nrodoc_persona = '"+tfDNI.getText()+"';");
             try {
-                if (rs.next()){
-                    if (personaSeleccionada != rs.getInt("id_persona")){
-                        JOptionPane.showMessageDialog(this, "En número de identificación ya se encuentra registrado.");
-                        tfDNI.grabFocus();
-                        tfDNI.setText("");
-                        return false;
-                    }
+                if (personaService().documentoPerteneceAOtra(tfDNI.getText(),personaSeleccionada)) {
+                    JOptionPane.showMessageDialog(this, "En número de identificación ya se encuentra registrado.");
+                    tfDNI.grabFocus(); tfDNI.setText(""); return false;
                 }
-            } catch (SQLException ex) {
-                Datos.Procedimientos.escribirEnLog("Error en linea 472 metodo controlesOk en la clase AbmPersonal.java: "+ex);
+            } catch (inmobiliaria.persona.service.BajaPersonaException ex) {
+                Datos.Procedimientos.escribirEnLog("Error validando documento: "+ex);
+                JOptionPane.showMessageDialog(this,ex.getMessage()); return false;
             }
-                
         }
             
         return true;
     }    
     
     private int altaCliente(String nombre,String tipoDoc, String nro,  String mail, String tel, String dir, int idLoc, String tipo, float montoini){
-        int ultimo = obtenerUltimo("id_persona","persona");
-        ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.persona(\n" +
-                        "            razonsocial_persona, tipodoc_persona, nrodoc_persona, \n" +
-                        "            mail_persona, telefono_persona, direccion_persona,  \n" +
-                        "            tipo_persona, id_ciudad_persona)\n" +
-                        "    VALUES (initcap('"+nombre+"'), '"+tipoDoc+"', '"+nro+"', \n" +
-                        "            '"+mail+"', '"+tel+"', '"+dir+"', \n" +
-                        "            '"+tipo+"', '"+idLoc+"')");
-        int nuevo = obtenerUltimo("id_persona","persona");
-        /*ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.cuentacorriente "
-                + " SET saldoinical_cuentacorriente = "+montoini+", saldo_cuentacorriente="+montoini+" "
-                + " WHERE id_persona_cuentacorriente="+nuevo);*/
-        
-        if (ultimo==nuevo){
-            return -1;
-        } else {
-            return nuevo;
-        }
+        try{return personaService().crear(new inmobiliaria.persona.dto.PersonaPersistenciaDTO(0,nombre,tipoDoc,nro,mail,tel,dir,idLoc,tipo));}catch(inmobiliaria.persona.service.BajaPersonaException ex){Datos.Procedimientos.escribirEnLog("Error al crear persona: "+ex);JOptionPane.showMessageDialog(this,ex.getMessage());return -1;}
     }
     
     private void actualizarCliente(int id, String nombre,String tipoDoc, String nro,  String mail, String tel, String dir, int idLoc, String tipo){
-        ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.persona\n" +
-            "   SET razonsocial_persona='"+nombre+"', tipodoc_persona='"+tipoDoc+"', nrodoc_persona='"+nro+"', \n" +
-            "       mail_persona='"+mail+"', telefono_persona='"+tel+"', direccion_persona='"+dir+"', tipo_persona='"+tipo+"'," +
-            "       id_ciudad_persona="+idLoc+"\n" +
-            " WHERE id_persona="+id+" AND tipo_persona='"+tipo+"';");
+        try{personaService().actualizar(new inmobiliaria.persona.dto.PersonaPersistenciaDTO(id,nombre,tipoDoc,nro,mail,tel,dir,idLoc,tipo));}catch(inmobiliaria.persona.service.BajaPersonaException ex){Datos.Procedimientos.escribirEnLog("Error al actualizar persona: "+ex);JOptionPane.showMessageDialog(this,ex.getMessage());}
     }    
+    private inmobiliaria.persona.service.PersonaPersistenciaService personaService(){return new inmobiliaria.persona.service.PersonaPersistenciaService(new inmobiliaria.persona.dao.jdbc.JdbcPersonaPersistenciaDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));}
     
     private void borrarCliente(int id){
-        ProcedimientosSQL.SqlMetodo.runQuery("DELETE FROM inmobiliaria.persona WHERE id_persona="+id+";");  
+        try {
+            new inmobiliaria.persona.service.BajaPersonaService(
+                    new inmobiliaria.persona.dao.jdbc.JdbcBajaPersonaDAO(),
+                    new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                            new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()))
+                    .desactivar(id);
+        } catch (inmobiliaria.persona.service.BajaPersonaException ex) {
+            Datos.Procedimientos.escribirEnLog("Error al desactivar persona: "+ex);
+            JOptionPane.showMessageDialog(this,ex.getMessage(),"Baja de persona",JOptionPane.WARNING_MESSAGE);
+        }
     }
 
     

@@ -5,9 +5,8 @@
  */
 package Objetos;
 
-import static Datos.Procedimientos.obtenerUltimo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -17,6 +16,7 @@ import java.util.logging.Logger;
  * @author Damian
  */
 public class Inmueble {
+    private static final inmobiliaria.inmueble.service.InmueblePersistenciaService persistenciaService=new inmobiliaria.inmueble.service.InmueblePersistenciaService(new inmobiliaria.inmueble.dao.jdbc.JdbcInmueblePersistenciaDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     int id=-1;
     LinkedList<String> tipos;
     String tipoContrato;
@@ -183,6 +183,10 @@ public class Inmueble {
         return idPropietario;
     }
 
+    public float getMontoEMOS() { return montoEMOS; }
+    public float getMontoMunicipal() { return montoMunicipal; }
+    public float getMontoExpensas() { return montoExpensas; }
+
     public void setIdPropietario(int idPropietario) {
         this.idPropietario = idPropietario;
     }
@@ -196,63 +200,19 @@ public class Inmueble {
     }
     
     public void insertarInmueble(){
-        int ultimo = obtenerUltimo("id_inmueble","inmueble");
-        ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.inmueble(\n" +
-        "            valoralquiler_inmueble, valorventa_inmueble, direccion_inmueble, \n" +
-        "            observacion_inmueble, dimension_inmueble, id_sector_inmueble, \n" +
-        "            estado_inmueble, gas_inmueble, agua_inmueble, cloaca_inmueble, telefono_inmueble, pavimento_inmueble,\n" +
-        "            luz_inmueble, id_propietario_inmueble, id_ciudad_inmueble, tipo_inmueble,\n" +
-        "            montoEMOS_inmueble, montoExpensas_inmueble, montoMunicipal_inmueble)\n" +
-        "    VALUES ("+this.getMontoAlquiler()+", "+this.getMontoVenta()+", '"+this.getDireccion()+"', \n" +
-        "            '"+getObservacion()+"', "+this.getDimension()+", "+this.getSector()+", \n" +
-        "            '"+getTipoContrato()+"', "+this.isGas()+", "+this.isAgua()+", "+this.isCloaca()+", "+isTelefono()+", "+isPavimento()+", \n" +
-        "            "+this.isLuz()+", "+this.getIdPropietario()+", "+this.getIdCiudad()+", '"+tipoInmueble()+"',\n" +
-        "            "+montoEMOS+", "+montoExpensas+", "+montoMunicipal+");");
-        int nuevo = obtenerUltimo("id_inmueble","inmueble");   
-        if (ultimo==nuevo){
-            id = -1;
-        } else {
-            id = nuevo;
-        }
+        try{id=persistenciaService.crear(datosPersistencia());}catch(Exception ex){id=-1;Datos.Procedimientos.escribirEnLog("Error creando inmueble: "+ex);}
     }
     
     public void actualizarDB(){
-        String estado="estado_inmueble";
-        if (!disponible){
-            if (!this.estadoActual.equals("Vigente")){
-                estado = "'No disponible'";
-            }
-        } else if (this.estadoActual.equals("No disponible")) {
-            estado="'"+tipoContrato+"'";
-        }
-        ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.inmueble\n" +
-        "   SET valoralquiler_inmueble="+this.getMontoAlquiler()+", valorventa_inmueble="+this.getMontoVenta()+", \n" +
-        "       direccion_inmueble='"+this.getDireccion()+"', observacion_inmueble='"+getObservacion()+"', dimension_inmueble="+this.getDimension()+", \n" +
-        "       id_sector_inmueble="+this.getSector()+", gas_inmueble="+this.isGas()+", agua_inmueble="+this.isAgua()+", \n" +
-        "       cloaca_inmueble="+this.isCloaca()+", luz_inmueble="+this.isLuz()+", telefono_inmueble="+isTelefono()+", pavimento_inmueble="+isPavimento()+", id_propietario_inmueble="+this.getIdPropietario()+", \n" +
-        "       id_ciudad_inmueble="+this.getIdCiudad()+", estado_inmueble="+estado+", tipo_inmueble='"+tipoInmueble()+"',\n" +  
-        "       montoExpensas_inmueble="+montoExpensas+", montoMunicipal_inmueble="+montoMunicipal+", montoEMOS_inmueble="+montoEMOS+"\n" +
-        " WHERE id_inmueble="+this.id+";");                
+        try{persistenciaService.actualizarGeneral(datosPersistencia());}catch(Exception ex){Datos.Procedimientos.escribirEnLog("Error actualizando inmueble: "+ex);}
     }
     
     public void acomodarTipos(){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery(
-                "SELECT 'Casa' FROM inmobiliaria.casa WHERE id_inmueble_casa = "+this.id+" UNION \n"+
-                "SELECT 'Departamento' FROM inmobiliaria.departamento WHERE id_inmueble_departamento = "+this.id+" UNION \n"+
-                "SELECT 'Local' FROM inmobiliaria.local WHERE id_inmueble_local = "+this.id+" UNION \n"+
-                "SELECT 'Cochera' FROM inmobiliaria.cochera WHERE id_inmueble_cochera = "+this.id+" UNION \n"+
-                "SELECT 'Campo' FROM inmobiliaria.campo WHERE id_inmueble_campo = "+this.id+" UNION \n"+
-                "SELECT 'Galpon' FROM inmobiliaria.galpon WHERE id_inmueble_galpon = "+this.id);
-        try {
-            while (rs.next()){                
-                if (!pertenece(rs.getString(1),this.tipos)){
-                    ProcedimientosSQL.SqlMetodo.runQuery("DELETE FROM inmobiliaria."+rs.getString(1)+" WHERE id_inmueble_"+rs.getString(1)+"="+this.id);
-                }
-            }
-        } catch (SQLException ex) {
-            ex.printStackTrace();
-        }
+        try{persistenciaService.sincronizarTipos(id,new ArrayList<String>(tipos));}catch(Exception ex){Datos.Procedimientos.escribirEnLog("Error sincronizando tipos: "+ex);}
     }
+
+    private inmobiliaria.inmueble.dto.InmueblePersistenciaDTO datosPersistencia(){return new inmobiliaria.inmueble.dto.InmueblePersistenciaDTO(id,decimal(montoAlquiler),decimal(montoVenta),direccion,observacion,decimal(dimension),sector,tipoContrato,gas,agua,cloaca,telefonia,pavimento,luz,idPropietario,idCiudad,tipoInmueble(),decimal(montoEMOS),decimal(montoExpensas),decimal(montoMunicipal),disponible,estadoActual==null?"":estadoActual,new ArrayList<String>(tipos));}
+    private BigDecimal decimal(float valor){return new BigDecimal(Float.toString(valor));}
     
     private boolean pertenece(String item, LinkedList<String> lista){
         for (int i=0; i<lista.size(); i++){

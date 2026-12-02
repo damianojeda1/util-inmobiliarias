@@ -6,9 +6,6 @@
 package Busqueda;
 
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -17,6 +14,7 @@ import javax.swing.JOptionPane;
  * @author Damian
  */
 public class BusquedaAvanzada extends javax.swing.JDialog {
+    private final inmobiliaria.inmueble.service.SectorService sectorService = new inmobiliaria.inmueble.service.SectorService(new inmobiliaria.inmueble.dao.jdbc.JdbcSectorDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     String condicion;
     String condicionFiltro = "";
     String tablasInmueble = "inmobiliaria.inmueble";
@@ -1143,13 +1141,10 @@ public class BusquedaAvanzada extends javax.swing.JDialog {
     
         
         cbSector.removeAllItems();
-        String consulta = "SELECT id_sector,nombre_sector FROM inmobiliaria.sector;";
-        ResultSet rs = SqlMetodo.runQuery(consulta);
         try {
             cbSector.addItem(new Objetos.Tripla(0, null , "Indiferente"));
-            while (rs.next())
-                cbSector.addItem(new Objetos.Tripla(rs.getObject(1), null , rs.getObject(2)));
-        } catch (SQLException ex) {
+            for(inmobiliaria.inmueble.dto.SectorDTO sector:sectorService.listar()) cbSector.addItem(new Objetos.Tripla(sector.getId(),null,sector.getNombre()));
+        } catch (inmobiliaria.inmueble.service.SectorException ex) {
             JOptionPane.showMessageDialog(this, "Error generando pantalla de búsqueda");
             Datos.Procedimientos.escribirEnLog("Error en BusquedaAVanzada - llenarCBGenerales: "+ex.getMessage());
         }

@@ -1,5 +1,6 @@
 package ABM;
 
+import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import javax.swing.JOptionPane;
 
@@ -8,6 +9,7 @@ public class SeleccionarTipoReajuste extends javax.swing.JDialog {
     public double importeAnterior;
     public double importeCalculado;
     public double importe;
+    private BigDecimal importeDecimal;
     
     public SeleccionarTipoReajuste(java.awt.Frame parent, boolean modal, java.util.Date fecha, double importeAnterior, double importeCalculado) {
         super(parent, modal);
@@ -17,6 +19,16 @@ public class SeleccionarTipoReajuste extends javax.swing.JDialog {
         ok = false;
         this.importeAnterior = importeAnterior;
         this.importeCalculado = importeCalculado;
+    }
+
+    public SeleccionarTipoReajuste(java.awt.Frame parent, boolean modal, java.util.Date fecha,
+            BigDecimal importeAnterior, BigDecimal importeCalculado) {
+        this(parent, modal, fecha, importeAnterior.doubleValue(), importeCalculado.doubleValue());
+        tfNuevoImporte.setText(importeCalculado.stripTrailingZeros().toPlainString());
+    }
+
+    public BigDecimal getImporteDecimal() {
+        return importeDecimal;
     }
 
     @SuppressWarnings("unchecked")
@@ -108,7 +120,8 @@ public class SeleccionarTipoReajuste extends javax.swing.JDialog {
     private void btnContinuarMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnContinuarMousePressed
         if (Datos.Procedimientos.isNumber(tfNuevoImporte.getText())){
             ok = true;
-            importe = Double.parseDouble(tfNuevoImporte.getText());
+            importeDecimal = new BigDecimal(tfNuevoImporte.getText().trim());
+            importe = importeDecimal.doubleValue();
             this.dispose();
         } else {
             JOptionPane.showMessageDialog(this, "Ingrese un importe válido");

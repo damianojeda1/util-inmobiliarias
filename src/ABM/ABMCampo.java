@@ -5,7 +5,6 @@
  */
 package ABM;
 
-import java.sql.ResultSet;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -14,6 +13,7 @@ import javax.swing.JOptionPane;
  * @author Damian
  */
 public class ABMCampo extends javax.swing.JFrame {
+    private final inmobiliaria.inmueble.service.CampoService campoService = new inmobiliaria.inmueble.service.CampoService(new inmobiliaria.inmueble.dao.jdbc.JdbcCampoDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     Objetos.Inmueble inm;
     boolean editando;
     /**
@@ -388,21 +388,7 @@ public class ABMCampo extends javax.swing.JFrame {
         } else {
             inm.actualizarDB();            
         }
-        try {
-            ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Campo' FROM inmobiliaria.campo WHERE id_inmueble_campo = "+inm.getId());
-            boolean actualizar = editando && rs.next();
-            if (actualizar){        
-                ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.campo\n" +
-                "SET tipo_campo='"+cbTipo.getSelectedItem()+"', galpon_campo="+tfGalpones.getText()+", silo_campo="+tfSilos.getText()+", corral_campo="+tfCorrales.getText()+", \n" +
-                "alambrado_campo="+rbtnAlamS.isSelected()+", brete_campo="+tfBretes.getText()+", superficieA_campo="+tfSupA.getText()+", superficieG_campo="+tfSupG.getText()+"\n" +
-                " WHERE id_inmueble_campo = "+inm.getId()+";");
-            } else {
-                ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.campo(\n" +
-                        "            tipo_campo, galpon_campo, silo_campo, corral_campo, \n" +
-                        "            alambrado_campo, brete_campo, id_inmueble_campo, superficieA_campo, superficieG_campo)\n" +
-                        "    VALUES ('"+this.cbTipo.getSelectedItem()+"', "+this.tfGalpones.getText()+", "+this.tfSilos.getText()+", "+this.tfCorrales.getText()+", \n" +
-                        "            "+this.rbtnAlamS.isSelected()+", "+this.tfBretes.getText()+", "+this.inm.getId()+", "+tfSupA.getText()+", "+tfSupG.getText()+");");
-            }
+        try {campoService.guardar(datosCampo());
         } catch(Exception ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 408 metodo continuar() en la clase ABMCampo.java: "+ex);
         }
@@ -413,24 +399,16 @@ public class ABMCampo extends javax.swing.JFrame {
     
     //BLOQUE DE EDICION
     private boolean extraerCampo(){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_campo, tipo_campo, galpon_campo, silo_campo, corral_campo, \n" +
-                                                            "alambrado_campo, brete_campo, superficieA_campo, superficieG_campo, observacion_inmueble\n" +
-                                                            "FROM inmobiliaria.campo INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_campo WHERE id_inmueble_campo="+this.inm.getId()+";");
         try {
-            if (rs.next()){
-                if (!rs.getString("observacion_inmueble").isEmpty()){
-                    String [] campo = rs.getString("observacion_inmueble").split("Campo: ");
+            inmobiliaria.inmueble.dto.CampoDTO d=campoService.buscar(inm.getId());
+            if (d!=null){
+                if (d.getObservacionInmueble()!=null&&!d.getObservacionInmueble().isEmpty()){
+                    String [] campo = d.getObservacionInmueble().split("Campo: ");
                     if (campo.length>1)
                         taObs.setText(campo[1].split("-")[0]);                 
                 }
-                cbTipo.setSelectedItem(rs.getString("tipo_campo"));
-                tfGalpones.setText(String.valueOf(rs.getInt("galpon_campo")));
-                tfSilos.setText(String.valueOf(rs.getInt("silo_campo")));
-                tfCorrales.setText(String.valueOf(rs.getInt("corral_campo")));
-                tfBretes.setText(String.valueOf(rs.getInt("brete_campo")));
-                tfSupA.setText(String.valueOf(rs.getInt("superficieA_campo")));
-                tfSupG.setText(String.valueOf(rs.getInt("superficieG_campo")));
-                if (rs.getBoolean("alambrado_campo"))
+                cbTipo.setSelectedItem(d.getTipo()); tfGalpones.setText(String.valueOf(d.getGalpones())); tfSilos.setText(String.valueOf(d.getSilos())); tfCorrales.setText(String.valueOf(d.getCorrales())); tfBretes.setText(String.valueOf(d.getBretes())); tfSupA.setText(d.getSuperficieAgricola().toPlainString()); tfSupG.setText(d.getSuperficieGanadera().toPlainString());
+                if (d.isAlambrado())
                     this.rbtnAlamS.setSelected(true);
                 else
                     this.rbtnAlamN.setSelected(true);
@@ -444,6 +422,7 @@ public class ABMCampo extends javax.swing.JFrame {
             return false;
         }
     }
+    private inmobiliaria.inmueble.dto.CampoDTO datosCampo(){return new inmobiliaria.inmueble.dto.CampoDTO(inm.getId(),String.valueOf(cbTipo.getSelectedItem()),Integer.parseInt(tfGalpones.getText()),Integer.parseInt(tfSilos.getText()),Integer.parseInt(tfCorrales.getText()),rbtnAlamS.isSelected(),Integer.parseInt(tfBretes.getText()),new java.math.BigDecimal(tfSupA.getText()),new java.math.BigDecimal(tfSupG.getText()),"",inm.getObservacion());}
     
     public void mostrar(Objetos.Inmueble inm, boolean editando){
         setVisible(true);

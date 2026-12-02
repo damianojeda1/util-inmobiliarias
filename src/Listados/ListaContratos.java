@@ -1,9 +1,20 @@
 package Listados;
 
 import ProcedimientosSQL.SqlMetodo;
+import inmobiliaria.contrato.dao.jdbc.JdbcListadoContratoAlquilerDAO;
+import inmobiliaria.contrato.dao.jdbc.JdbcListadoContratoVentaDAO;
+import inmobiliaria.contrato.dto.ContratoAlquilerListadoDTO;
+import inmobiliaria.contrato.dto.ContratoVentaListadoDTO;
+import inmobiliaria.contrato.service.ContratoAlquilerException;
+import inmobiliaria.contrato.service.ListadoContratoAlquilerService;
+import inmobiliaria.contrato.service.ListadoContratoVentaService;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.ImageIcon;
@@ -12,6 +23,14 @@ import javax.swing.table.DefaultTableModel;
 
 
 public class ListaContratos extends javax.swing.JFrame {
+    private final ListadoContratoAlquilerService listadoAlquilerService =
+            new ListadoContratoAlquilerService(new JdbcListadoContratoAlquilerDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final ListadoContratoVentaService listadoVentaService =
+            new ListadoContratoVentaService(new JdbcListadoContratoVentaDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private static final DateTimeFormatter MONTH_FORMAT=DateTimeFormatter.ofPattern("MM/yyyy");
+    private static final DateTimeFormatter DATE_FORMAT=DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public ListaContratos() {
         initComponents();
@@ -282,28 +301,19 @@ public class ListaContratos extends javax.swing.JFrame {
         if (evt.getClickCount() == 2) {
             if (Datos.Instancias.getInstance().abmContratoA == null)
                 Datos.Instancias.getInstance().abmContratoA = new ABM.ABMContratoA();
-            Datos.Instancias.getInstance().abmContratoA.editar(Integer.parseInt(tblAlquiler.getValueAt(tblAlquiler.getSelectedRow(), 0).toString()));
+            Datos.Instancias.getInstance().abmContratoA.editarPorNumero(Integer.parseInt(tblAlquiler.getValueAt(tblAlquiler.getSelectedRow(), 0).toString()));
         }
     }//GEN-LAST:event_tblAlquilerMouseClicked
 
     
     private void tblAlquilerKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tblAlquilerKeyPressed
-        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE)
-            if(tblAlquiler.getSelectedRow()>=0){
-                int fila = tblAlquiler.getSelectedRow();
-                String estado = tblAlquiler.getValueAt(fila, 3).toString();
-                if(estado.equals("Rescindido")){
-                    eliminarContratoA();
-                }else{
-                    JOptionPane.showMessageDialog(this, "El contrato debe estar rescindido para eliminarlo");
-                }               
-            }
+        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE && tblAlquiler.getSelectedRow()>=0)
+            JOptionPane.showMessageDialog(this, "Los contratos se conservan como historial y no pueden eliminarse. Utilice el estado Rescindido o Finalizado.");
     }//GEN-LAST:event_tblAlquilerKeyPressed
 
     private void tblVentaKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tblVentaKeyPressed
-        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE)
-            if(tblVenta.getSelectedRow()>=0)
-                eliminarContratoV();
+        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE && tblVenta.getSelectedRow()>=0)
+            JOptionPane.showMessageDialog(this, "Los contratos se conservan como historial y no pueden eliminarse.");
         
     }//GEN-LAST:event_tblVentaKeyPressed
 
@@ -322,7 +332,7 @@ public class ListaContratos extends javax.swing.JFrame {
         if (this.tabbedPaneHeader1.getSelectedIndex()==0)
             llenarTablaContratosA();
         else
-            listarContratosV("  WHERE UPPER(direccion_inmueble) LIKE '%"+this.tfBuscar.getText().toUpperCase()+"%' OR UPPER(razonsocial_persona) LIKE '%"+this.tfBuscar.getText().toUpperCase()+"%'\n");
+            listarContratosV(this.tfBuscar.getText());
     }//GEN-LAST:event_tfBuscarKeyReleased
 
     private void tabbedPaneHeader1StateChanged(javax.swing.event.ChangeEvent evt) {//GEN-FIRST:event_tabbedPaneHeader1StateChanged
@@ -382,67 +392,38 @@ public class ListaContratos extends javax.swing.JFrame {
         listarContratosV("");
     }
 
-    public void listarContratosV(String condicion){
-        String[] nombCabecera = {"Número", "Inmueble", "Comprador", "Estado", "Monto", "Fecha Contrato"};
-        String consulta = "SELECT nro_contratoventa, direccion_inmueble, razonsocial_persona, estado_contratoventa, \n"+ 
-                " monto_contratoventa, fecha_contratoventa FROM inmobiliaria.contratoventa \n" +
-                " INNER JOIN inmobiliaria.inmueble ON id_inmueble=id_inmueble_contratoventa \n" +
-                " INNER JOIN inmobiliaria.persona ON id_persona=id_comprador_contratoventa \n" + 
-                condicion +
-                " ORDER BY fecha_contratoventa";
-        boolean[] cantEdit = new boolean [] {false, false,false,false,false, false};
-        construirTablaContrato(nombCabecera, cantEdit,consulta,tblVenta);
-        
+    public void listarContratosV(String filtro){
+        DefaultTableModel modelo=(DefaultTableModel)tblVenta.getModel();
+        modelo.setRowCount(0);
+        try {
+            for(ContratoVentaListadoDTO contrato:listadoVentaService.listar(filtro)){
+                modelo.addRow(new Object[]{contrato.getNumero(),contrato.getDireccion(),
+                    contrato.getComprador(),contrato.getEstado(),contrato.getMonto(),
+                    contrato.getFecha()==null?"":DATE_FORMAT.format(contrato.getFecha())});
+            }
+        } catch (ContratoAlquilerException ex) {
+            Datos.Procedimientos.escribirEnLog("Error al listar contratos de venta: "+ex);
+            JOptionPane.showMessageDialog(this,ex.getMessage(),"Contratos",JOptionPane.WARNING_MESSAGE);
+        }
     }
     
     public void llenarTablaContratosA(){
         try {
-            String condicion = "";
-            
-            if (!this.tfBuscar.getText().isEmpty()){
-                condicion = " WHERE "
-                        + " UPPER(direccion_inmueble) LIKE '%"+this.tfBuscar.getText().toUpperCase()+"%' \n"
-                        + " OR UPPER(razonsocial_persona) LIKE '%"+this.tfBuscar.getText().toUpperCase()+"%'\n"
-                        + (chkVerTodos.isSelected() ? "" : " AND estado_contratoalquiler='Vigente'");
-            } else {
-                condicion = (chkVerTodos.isSelected() ? "" : " WHERE estado_contratoalquiler='Vigente'");
-            }
-            
             javax.swing.table.DefaultTableModel modelo = (javax.swing.table.DefaultTableModel) tblAlquiler.getModel();
-            while(modelo.getRowCount()>0)modelo.removeRow(0);  
-            
-            String consulta = "SELECT nro_contratoalquiler, direccion_inmueble, razonsocial_persona, estado_contratoalquiler, monto_contratoalquiler, proximocobro_contratoalquiler, reajuste_contratoalquiler, tiemporeajuste_contratoalquiler, \n" +
-                " montoactual_contratoalquiler, recargo_contratoalquiler, diavencimiento_contratoalquiler, fecha_contratoalquiler, \n" +
-                " fin_contratoalquiler, \n" +
-                "   (SELECT COUNT(*) \n" +
-                "      FROM inmobiliaria.serviciocomprobante \n" +
-                "      WHERE estado_serviciocomprobante = 0 \n" +
-                "         AND id_comprobante_serviciocomprobante IN (SELECT id_comprobantealquiler FROM inmobiliaria.comprobantealquiler WHERE id_contratoalquiler_comprobantealquiler = id_contratoalquiler) ) as servicios\n" +
-                " FROM inmobiliaria.contratoalquiler \n" +
-                " INNER JOIN inmobiliaria.inmueble ON id_inmueble=id_inmueble_contratoalquiler \n" +
-                " INNER JOIN inmobiliaria.persona ON id_persona=id_inquilino_contratoalquiler " +
-                condicion + 
-                " ORDER BY razonsocial_persona ASC ";
-            
-            ResultSet rs = SqlMetodo.runQuery(consulta);
-            while (rs.next()){
-                modelo.setNumRows(tblAlquiler.getModel().getRowCount() + 1);
-                tblAlquiler.setModel(modelo);
-
-                tblAlquiler.setValueAt(rs.getInt("nro_contratoalquiler"), tblAlquiler.getModel().getRowCount()-1, 0);  
-                tblAlquiler.setValueAt(rs.getString("direccion_inmueble"), tblAlquiler.getModel().getRowCount()-1, 1);  
-                tblAlquiler.setValueAt(rs.getString("razonsocial_persona"), tblAlquiler.getModel().getRowCount()-1, 2);  
-                tblAlquiler.setValueAt(rs.getString("estado_contratoalquiler"), tblAlquiler.getModel().getRowCount()-1, 3);
-                tblAlquiler.setValueAt(new SimpleDateFormat("MM/yyyy").format(rs.getDate("proximocobro_contratoalquiler")), tblAlquiler.getModel().getRowCount()-1, 4);                
-                tblAlquiler.setValueAt(rs.getString("monto_contratoalquiler"), tblAlquiler.getModel().getRowCount()-1, 5);  
-                tblAlquiler.setValueAt((rs.getInt("servicios")>0)?"DEBE":"OK", tblAlquiler.getModel().getRowCount()-1, 6);  
-                tblAlquiler.setValueAt(rs.getString("montoactual_contratoalquiler"), tblAlquiler.getModel().getRowCount()-1, 7);  
-                tblAlquiler.setValueAt(new SimpleDateFormat("dd/MM/yyyy").format(rs.getDate("fecha_contratoalquiler")), tblAlquiler.getModel().getRowCount()-1, 8);
-                tblAlquiler.setValueAt(new SimpleDateFormat("dd/MM/yyyy").format(rs.getDate("fin_contratoalquiler")), tblAlquiler.getModel().getRowCount()-1, 9);
+            modelo.setRowCount(0);
+            List<ContratoAlquilerListadoDTO> contratos=listadoAlquilerService.listar(
+                    tfBuscar.getText(),chkVerTodos.isSelected());
+            for(ContratoAlquilerListadoDTO contrato:contratos){
+                modelo.addRow(new Object[]{contrato.getNumero(),contrato.getDireccion(),
+                    contrato.getInquilino(),contrato.getEstado(),
+                    contrato.getProximoCobro()==null?"":MONTH_FORMAT.format(contrato.getProximoCobro()),
+                    contrato.getMontoInicial(),contrato.isServiciosPendientes()?"DEBE":"OK",
+                    contrato.getMontoActual(),contrato.getFechaInicio()==null?"":DATE_FORMAT.format(contrato.getFechaInicio()),
+                    contrato.getFechaFin()==null?"":DATE_FORMAT.format(contrato.getFechaFin())});
             }
-            
-        } catch (Exception ex) {
-            ex.printStackTrace();
+        } catch (ContratoAlquilerException ex) {
+            Datos.Procedimientos.escribirEnLog("Error al listar contratos de alquiler: "+ex);
+            JOptionPane.showMessageDialog(this,ex.getMessage(),"Contratos",JOptionPane.WARNING_MESSAGE);
         }
     }
     

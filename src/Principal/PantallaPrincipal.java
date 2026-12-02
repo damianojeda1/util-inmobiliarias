@@ -8,6 +8,24 @@ import Listados.ListaContratos;
 import Objetos.Tripla;
 import ProcedimientosSQL.Conexion;
 import ProcedimientosSQL.SqlMetodo;
+import inmobiliaria.contabilidad.dao.jdbc.JdbcMovimientoCajaDAO;
+import inmobiliaria.contabilidad.dao.jdbc.JdbcCajaDiariaDAO;
+import inmobiliaria.contabilidad.dto.LineaAdministracionDTO;
+import inmobiliaria.contabilidad.dto.LineaCajaDTO;
+import inmobiliaria.contabilidad.dto.ResumenCajaDTO;
+import inmobiliaria.contabilidad.service.CajaDiariaException;
+import inmobiliaria.contabilidad.service.CajaDiariaService;
+import inmobiliaria.contabilidad.service.MovimientoCajaException;
+import inmobiliaria.contabilidad.service.MovimientoCajaService;
+import inmobiliaria.contrato.dao.jdbc.JdbcPanelAlquilerDAO;
+import inmobiliaria.contrato.dto.AlquilerPanelDTO;
+import inmobiliaria.contrato.service.ContratoAlquilerException;
+import inmobiliaria.contrato.service.PanelAlquilerService;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
+import inmobiliaria.inmueble.dao.jdbc.JdbcEliminacionInmuebleDAO;
+import inmobiliaria.inmueble.service.EliminacionInmuebleException;
+import inmobiliaria.inmueble.service.EliminacionInmuebleService;
 import java.awt.Cursor;
 import java.awt.HeadlessException;
 import java.awt.event.ActionListener;
@@ -18,6 +36,7 @@ import java.awt.event.WindowListener;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Calendar;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.ImageIcon;
@@ -28,6 +47,8 @@ import javax.swing.UnsupportedLookAndFeelException;
 import javax.swing.table.DefaultTableModel;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.awt.Color;
@@ -46,6 +67,18 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
 
     String condicionFiltro = "";
     String tablasInmueble = "inmobiliaria.inmueble";
+    private final MovimientoCajaService movimientoCajaService = new MovimientoCajaService(
+            new JdbcMovimientoCajaDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final CajaDiariaService cajaDiariaService = new CajaDiariaService(
+            new JdbcCajaDiariaDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final PanelAlquilerService panelAlquilerService = new PanelAlquilerService(
+            new JdbcPanelAlquilerDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final EliminacionInmuebleService eliminacionInmuebleService =
+            new EliminacionInmuebleService(new JdbcEliminacionInmuebleDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
     
     public PantallaPrincipal() {
         try {
@@ -991,13 +1024,10 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
     private void btnAbonarMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnAbonarMousePressed
         int fila = tblAlquieres.getSelectedRow();
         if (fila > -1){
-            if (JOptionPane.showConfirmDialog(rootPane, "¿Desea realmente abonar mes?", "Sistema", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION){                   
-                int id = Integer.parseInt(((Tripla)tblAlquieres.getValueAt(fila, 0)).getPrimero().toString());
-                SqlMetodo.runQuery("UPDATE inmobiliaria.contratoalquiler SET proximocobro_contratoalquiler=(proximocobro_contratoalquiler::date + ('1 month')::interval)::date WHERE id_contratoalquiler = "+id);
-                refrezcarListas("Alquiler");
-                refrezcarListas("AlquilerTodos");
-                JOptionPane.showMessageDialog(this, "Mes abonado con éxito.");
-            }
+            JOptionPane.showMessageDialog(this,
+                    "Para registrar un mes abonado emita el Recibo de Alquiler desde Facturación.\n"
+                    + "El período no se moverá sin comprobante y pago asociados.",
+                    "Operación contable protegida", JOptionPane.INFORMATION_MESSAGE);
         }
     }//GEN-LAST:event_btnAbonarMousePressed
 
@@ -1005,13 +1035,10 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         // TODO add your handling code here:
         int fila = tblAlquieresTodos.getSelectedRow();
         if (fila > -1){
-            if (JOptionPane.showConfirmDialog(rootPane, "¿Está seguro que desea restar 1 mes a la fecha de cobro?", "Sistema", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION){                   
-                int id = Integer.parseInt(((Tripla)tblAlquieresTodos.getValueAt(fila, 0)).getPrimero().toString());
-                SqlMetodo.runQuery("UPDATE inmobiliaria.contratoalquiler SET proximocobro_contratoalquiler=(proximocobro_contratoalquiler::date - ('1 month')::interval)::date WHERE id_contratoalquiler = "+id);
-                refrezcarListas("Alquiler");
-                refrezcarListas("AlquilerTodos");
-                JOptionPane.showMessageDialog(this, "Se quito 1 mes a la fecha de abonado de "+tblAlquieresTodos.getValueAt(fila, 1));
-            }
+            JOptionPane.showMessageDialog(this,
+                    "Para revertir un período anule el último Recibo de Alquiler desde\n"
+                    + "Contratos > Ver Movimientos. El período y el comprobante se revertirán juntos.",
+                    "Operación contable protegida", JOptionPane.INFORMATION_MESSAGE);
         }        
     }//GEN-LAST:event_btnDeshacerAbonadoMousePressed
 
@@ -1061,7 +1088,14 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
     }//GEN-LAST:event_btnAporteMousePressed
 
     private void borrarCliente(int id){
-        ProcedimientosSQL.SqlMetodo.runQuery("DELETE FROM inmobiliaria.persona WHERE id_persona="+id+";");  
+        try {
+            new inmobiliaria.persona.service.BajaPersonaService(
+                    new inmobiliaria.persona.dao.jdbc.JdbcBajaPersonaDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider())).desactivar(id);
+        } catch (inmobiliaria.persona.service.BajaPersonaException ex) {
+            Datos.Procedimientos.escribirEnLog("Error al desactivar persona: "+ex);
+            JOptionPane.showMessageDialog(this,ex.getMessage(),"Baja de persona",JOptionPane.WARNING_MESSAGE);
+        }
     }
     
     private void tblClienteKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tblClienteKeyPressed
@@ -1089,117 +1123,50 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
     public void llenarTablasCaja(){
         javax.swing.table.DefaultTableModel modeloE = (javax.swing.table.DefaultTableModel) tblEgresos.getModel();        
         javax.swing.table.DefaultTableModel modeloI = (javax.swing.table.DefaultTableModel) tblIngresos.getModel();        
+        javax.swing.table.DefaultTableModel modeloAdmin = (javax.swing.table.DefaultTableModel) tblAdmin.getModel();
         while(modeloE.getRowCount()>0)modeloE.removeRow(0);  
         while(modeloI.getRowCount()>0)modeloI.removeRow(0);  
-        String consulta = "(SELECT id_movimiento as id, CONCAT(descripcion_movimiento,' (',persona_movimiento,')') as descripcion, tipo_movimiento as tipo,\n" +
-        "  monto_movimiento as monto, id_usuario_movimiento, razonsocial_persona as nombre\n" +
-        "  FROM inmobiliaria.movimiento INNER JOIN inmobiliaria.usuario ON id_usuario = id_usuario_movimiento   \n" +
-        "  INNER JOIN inmobiliaria.persona ON id_persona_usuario = id_persona   \n" +
-        "  WHERE fecha_movimiento ='"+dtCajaDiaria.getDate()+"')\n" +
-        "UNION ALL\n" +
-        "(SELECT 0 as id, \n" +
-        "      (CASE WHEN cliente.id_persona = 1 THEN Concat('Recibo de Pago Nro ', nro_comprobante)\n" +
-        "            ELSE Concat('Recibo de Pago Nro ', nro_comprobante,' - ', cliente.razonsocial_persona) \n" +
-        "       END) as descripcion, \n" +
-        "  'Pago' as tipo, \n" +
-        "  monto_pago as monto, 1 as parche,vendedor.razonsocial_persona as nombre  \n" +
-        "  \n" +
-        "  FROM inmobiliaria.pago INNER JOIN inmobiliaria.comprobante ON (id_comprobante_pago=id_comprobante)\n" +
-        "  INNER JOIN inmobiliaria.persona AS cliente ON (id_cliente_comprobante=cliente.id_persona) \n" +
-        "  INNER JOIN inmobiliaria.persona AS vendedor ON (id_vendedor_comprobante=vendedor.id_persona) \n" +
-        "  WHERE fecha_pago='"+dtCajaDiaria.getDate()+"' AND estado_comprobante='Aprobado')\n" +
-        "UNION ALL\n" +
-        " (SELECT 0 as id, Concat('Recibo de Alquiler Nro ',nro_comprobantealquiler,' - ',inquilino.razonsocial_persona) as descripcion, 'PagoAlquiler' as tipo, \n" +
-        "  monto_pagoalquiler as monto, 1 as parche,vendedor.razonsocial_persona as nombre  \n" +
-        "  FROM inmobiliaria.pagoalquiler INNER JOIN inmobiliaria.comprobantealquiler ON (id_comprobantealquiler_pagoalquiler=id_comprobantealquiler)\n" +
-        "  INNER JOIN inmobiliaria.contratoalquiler ON id_contratoalquiler = id_contratoalquiler_comprobantealquiler\n" +
-        "  INNER JOIN inmobiliaria.persona AS inquilino ON (id_inquilino_contratoalquiler=inquilino.id_persona)  \n" +
-        "  INNER JOIN inmobiliaria.persona AS vendedor ON (id_vendedor_comprobantealquiler=vendedor.id_persona) \n" +
-        "  WHERE fecha_pagoalquiler='"+dtCajaDiaria.getDate()+"' AND tipo_comprobanteAlquiler='Recibo de Alquiler' AND estado_comprobantealquiler='Aprobado')\n"+
-        "UNION ALL\n" +
-        " (SELECT 0 as id, Concat('Liquidacion ',nro_comprobantealquiler,' - ',inquilino.razonsocial_persona) as descripcion, 'Egreso' as tipo, \n" +
-        "  monto_pagoalquiler as monto, 1 as parche,vendedor.razonsocial_persona as nombre  \n" +
-        "  FROM inmobiliaria.pagoalquiler INNER JOIN inmobiliaria.comprobantealquiler ON (id_comprobantealquiler_pagoalquiler=id_comprobantealquiler)\n" +
-        "  INNER JOIN inmobiliaria.contratoalquiler ON id_contratoalquiler = id_contratoalquiler_comprobantealquiler\n" +
-        "  INNER JOIN inmobiliaria.persona AS inquilino ON (id_inquilino_contratoalquiler=inquilino.id_persona)  \n" +
-        "  INNER JOIN inmobiliaria.persona AS vendedor ON (id_vendedor_comprobantealquiler=vendedor.id_persona) \n" +
-        "  WHERE fecha_pagoalquiler='"+dtCajaDiaria.getDate()+"' AND tipo_comprobanteAlquiler='Liquidacion' AND estado_comprobantealquiler='Aprobado')";
-        
-        ResultSet rs = SqlMetodo.runQuery(consulta);
-        BigDecimal totalEgreso = BigDecimal.ZERO;
-        BigDecimal totalIngreso = BigDecimal.ZERO;
+        while(modeloAdmin.getRowCount()>0)modeloAdmin.removeRow(0);
         try {
-            while(rs.next()){
-                BigDecimal monto = rs.getBigDecimal("monto");
-                if (monto == null) {
-                    monto = BigDecimal.ZERO;
-                }
-                if (rs.getString("tipo").equals("Egreso")){
-                    modeloE.setNumRows(tblEgresos.getModel().getRowCount() + 1);
-                    tblEgresos.setModel(modeloE);
-                    totalEgreso = totalEgreso.add(monto);
-                    tblEgresos.setValueAt(new Tripla(rs.getInt("id"),null,rs.getString("monto")), tblEgresos.getModel().getRowCount()-1, 0);
-                    tblEgresos.setValueAt(rs.getString("descripcion"), tblEgresos.getModel().getRowCount()-1, 1);  
-                    tblEgresos.setValueAt(rs.getString("nombre"), tblEgresos.getModel().getRowCount()-1, 2); 
-                } else {
-                    modeloI.setNumRows(tblIngresos.getModel().getRowCount() + 1);
-                    tblIngresos.setModel(modeloI);
-                    totalIngreso = totalIngreso.add(monto);
-                    tblIngresos.setValueAt(rs.getString("nombre"), tblIngresos.getModel().getRowCount()-1, 1);
-                    tblIngresos.setValueAt(rs.getFloat("monto"), tblIngresos.getModel().getRowCount()-1, 2);
-                    tblIngresos.setValueAt(new Tripla(rs.getInt("id"),null,rs.getString("descripcion")), tblIngresos.getModel().getRowCount()-1, 0);  
-                }                
-            }               
-            tfTotalEgreso.setText(formatearTotalCaja(totalEgreso));
-            tfTotalIngreso.setText(formatearTotalCaja(totalIngreso));
-            tfTotalCaja.setText(formatearTotalCaja(totalIngreso.subtract(totalEgreso)));
-            llenarTablaAdmin();
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            Datos.Procedimientos.escribirEnLog("PANTALLAPRINCIPAL - 1072 -"+ex.toString());
-        }       
-    } 
-        
-    private void llenarTablaAdmin(){
-        try {            
-            javax.swing.table.DefaultTableModel modeloAdmin = (javax.swing.table.DefaultTableModel) tblAdmin.getModel();        
-            while(modeloAdmin.getRowCount()>0)modeloAdmin.removeRow(0);  
-            ResultSet rs = SqlMetodo.runQuery("SELECT nro_comprobantealquiler, razonsocial_persona, monto_item  \n" +
-                "FROM inmobiliaria.item  \n" +
-                " INNER JOIN inmobiliaria.comprobantealquiler ON inmobiliaria.item.id_comprobantealquiler_item = inmobiliaria.comprobantealquiler.id_comprobantealquiler\n" +
-                " INNER JOIN inmobiliaria.contratoalquiler ON id_contratoalquiler_comprobantealquiler = id_contratoalquiler\n" +
-                " INNER JOIN inmobiliaria.persona ON id_inquilino_contratoalquiler = id_persona \n" +
-                " WHERE tipo_comprobantealquiler = 'Liquidacion'\n" +
-                "   AND estado_comprobantealquiler = 'Aprobado'\n" +
-                "   AND descripcion_item = 'Administración'\n" +
-                "   AND fecha_comprobantealquiler='"+dtCajaDiaria.getDate()+"'");
-            BigDecimal total = BigDecimal.ZERO;
-            while (rs.next()){
-                BigDecimal montoItem = rs.getBigDecimal("monto_item");
-                if (montoItem != null) {
-                    total = total.subtract(montoItem);
-                }                
-                modeloAdmin.setNumRows(tblAdmin.getModel().getRowCount() + 1);
-                tblAdmin.setModel(modeloAdmin);
-                tblAdmin.setValueAt("Administración Liq Nro "+rs.getString("nro_comprobantealquiler")+"  "+rs.getString("razonsocial_persona"), tblAdmin.getModel().getRowCount()-1, 0);
-                tblAdmin.setValueAt(rs.getFloat("monto_item")*-1, tblAdmin.getModel().getRowCount()-1, 1);
-            }           
-            
-            tfTotalIngreso1.setText(formatearTotalCaja(total));
-        
-        } catch (Exception ex) {
-            ex.printStackTrace();
+            LocalDate fecha = dtCajaDiaria.getDate().toInstant()
+                    .atZone(ZoneId.systemDefault()).toLocalDate();
+            ResumenCajaDTO resumen = cajaDiariaService.consultar(fecha);
+            for (LineaCajaDTO linea : resumen.getEgresos()) {
+                modeloE.addRow(new Object[]{
+                    new Tripla(linea.getIdMovimiento(), null, linea.getMonto().toPlainString()),
+                    linea.getDescripcion(), linea.getUsuario()});
+            }
+            for (LineaCajaDTO linea : resumen.getIngresos()) {
+                modeloI.addRow(new Object[]{
+                    new Tripla(linea.getIdMovimiento(), null, linea.getDescripcion()),
+                    linea.getUsuario(), linea.getMonto()});
+            }
+            for (LineaAdministracionDTO linea : resumen.getAdministraciones()) {
+                modeloAdmin.addRow(new Object[]{
+                    "Administración Liq Nro " + linea.getNumeroLiquidacion() + "  "
+                            + linea.getInquilino(), linea.getMonto()});
+            }
+            tfTotalEgreso.setText(formatearTotalCaja(resumen.getTotalEgresos()));
+            tfTotalIngreso.setText(formatearTotalCaja(resumen.getTotalIngresos()));
+            tfTotalCaja.setText(formatearTotalCaja(resumen.getTotalCaja()));
+            tfTotalIngreso1.setText(formatearTotalCaja(resumen.getTotalAdministracion()));
+        } catch (CajaDiariaException ex) {
+            Datos.Procedimientos.escribirEnLog("Error al consultar Caja Diaria: " + ex.toString());
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Caja diaria",
+                    JOptionPane.WARNING_MESSAGE);
         }
     }
     
     private void eliminarIngreso(){  
         if (tblIngresos.getSelectedRow()>=0){
             Tripla ingreso = (Tripla) tblIngresos.getValueAt(tblIngresos.getSelectedRow(), 0);
-            if (ingreso.getTercero().toString().substring(0, 6).equals("Aporte")){
-                if (JOptionPane.showConfirmDialog(rootPane, "¿Desea realmente eliminar el ingreso?", "Sistema", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION){
-                    SqlMetodo.runQuery("DELETE FROM inmobiliaria.movimiento WHERE id_movimiento = "+ingreso.getPrimero());
-                    llenarTablasCaja();
-                }    
+            if (((Integer) ingreso.getPrimero()) > 0
+                    && ingreso.getTercero().toString().startsWith("Aporte")){
+                if (JOptionPane.showConfirmDialog(rootPane,
+                        "¿Desea anular el aporte? Se conservará el movimiento original.",
+                        "Sistema", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION){
+                    anularMovimiento((Integer) ingreso.getPrimero());
+                }
             }
         }
     }
@@ -1207,12 +1174,24 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
     private void eliminarEgreso(){   
         if (this.tblEgresos.getSelectedRow()>=0){
             Tripla egreso = (Tripla) tblEgresos.getValueAt(tblEgresos.getSelectedRow(), 0);
-            if (JOptionPane.showConfirmDialog(rootPane, "¿Desea realmente eliminar el egreso?", "Sistema", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION){
-                SqlMetodo.runQuery("DELETE FROM inmobiliaria.movimiento WHERE id_movimiento = "+egreso.getPrimero());
-                llenarTablasCaja();
-            }   
+            if (((Integer) egreso.getPrimero()) > 0
+                    && JOptionPane.showConfirmDialog(rootPane,
+                    "¿Desea anular el egreso? Se conservará el movimiento original.",
+                    "Sistema", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION){
+                anularMovimiento((Integer) egreso.getPrimero());
+            }
         }        
     }    
+
+    private void anularMovimiento(int idMovimiento) {
+        try {
+            movimientoCajaService.anular(idMovimiento, Datos.Macros.getID_USUARIO());
+            llenarTablasCaja();
+        } catch (MovimientoCajaException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "No se pudo anular",
+                    JOptionPane.WARNING_MESSAGE);
+        }
+    }
     
     //---------
     private void aplicarFiltroInmuebles() {
@@ -1284,10 +1263,10 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
             listarInmueble(condicion);
         }
         if(refrescar.equals("Alquiler")){
-            listarAlquileres(" AND proximocobro_contratoalquiler<'"+new java.util.Date()+"'");
+            listarAlquileresPendientes();
         }        
         if(refrescar.equals("AlquilerTodos")){
-            listarAlquileresTodos("");
+            listarAlquileresVigentes();
         }        
     }
     
@@ -1367,24 +1346,44 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         aplicarFiltroInmuebles();
     }
     
-    private void listarAlquileres(String condicion){
-        String[] nombCabecera = {"Inmueble","Cliente","Monto", "Próximo Mes Cobro"};
-        String consulta = "SELECT id_contratoalquiler, direccion_inmueble, razonsocial_persona, montoactual_contratoalquiler, proximocobro_contratoalquiler FROM\n"
-                + "inmobiliaria.contratoalquiler INNER JOIN inmobiliaria.persona ON id_persona = id_inquilino_contratoalquiler\n"
-                + "INNER JOIN inmobiliaria.inmueble ON id_inmueble = id_inmueble_contratoalquiler WHERE estado_contratoalquiler='Vigente' "+condicion+"\n"
-                + "ORDER BY razonsocial_persona";
-        boolean[] cantEdit = new boolean [] {false, false, false, false};
-        construirTablaId(nombCabecera, cantEdit,consulta, this.tblAlquieres);  
+    private void listarAlquileresPendientes() {
+        try {
+            mostrarAlquileres(panelAlquilerService.listarPendientes(LocalDate.now()), tblAlquieres);
+        } catch (ContratoAlquilerException ex) {
+            informarErrorListadoAlquileres(ex);
+        }
     }
-    
-    private void listarAlquileresTodos(String condicion){
-        String[] nombCabecera = {"Inmueble","Cliente","Monto", "Próximo Mes Cobro"};
-        String consulta = "SELECT id_contratoalquiler, direccion_inmueble, razonsocial_persona, montoactual_contratoalquiler, proximocobro_contratoalquiler FROM\n"
-                + "inmobiliaria.contratoalquiler INNER JOIN inmobiliaria.persona ON id_persona = id_inquilino_contratoalquiler\n"
-                + "INNER JOIN inmobiliaria.inmueble ON id_inmueble = id_inmueble_contratoalquiler WHERE estado_contratoalquiler='Vigente' "+condicion+"\n"
-                + "ORDER BY razonsocial_persona";
-        boolean[] cantEdit = new boolean [] {false, false, false, false};
-        construirTablaId(nombCabecera, cantEdit,consulta, this.tblAlquieresTodos);  
+
+    private void listarAlquileresVigentes() {
+        try {
+            mostrarAlquileres(panelAlquilerService.listarVigentes(), tblAlquieresTodos);
+        } catch (ContratoAlquilerException ex) {
+            informarErrorListadoAlquileres(ex);
+        }
+    }
+
+    private void mostrarAlquileres(List<AlquilerPanelDTO> alquileres, JTable tabla) {
+        String[] cabeceras = {"Inmueble", "Cliente", "Monto", "Próximo Mes Cobro"};
+        DefaultTableModel modelo = new DefaultTableModel(new Object[][] {}, cabeceras) {
+            @Override
+            public boolean isCellEditable(int rowIndex, int columnIndex) {
+                return false;
+            }
+        };
+        for (AlquilerPanelDTO alquiler : alquileres) {
+            modelo.addRow(new Object[] {
+                new Tripla(alquiler.getId(), null, alquiler.getDireccion()),
+                alquiler.getInquilino(),
+                alquiler.getMonto(),
+                alquiler.getProximoCobro()
+            });
+        }
+        tabla.setModel(modelo);
+    }
+
+    private void informarErrorListadoAlquileres(ContratoAlquilerException ex) {
+        Datos.Procedimientos.escribirEnLog("Error al listar alquileres: " + ex.toString());
+        JOptionPane.showMessageDialog(this, ex.getMessage(), "Alquileres", JOptionPane.ERROR_MESSAGE);
     }
 
     private void construirTablaId(String [] nombCabecera, final boolean[] cantEdit ,String consulta,javax.swing.JTable tblListados){
@@ -1439,20 +1438,15 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         }
 
         try {
-            if (borrarInmuebleEnTransaccion(id)) {
+            if (eliminacionInmuebleService.eliminar(id)) {
                 refrezcarListas("Inmueble");
             } else {
                 JOptionPane.showMessageDialog(this, "El inmueble ya no existe.");
             }
-        } catch (SQLException ex) {
+        } catch (EliminacionInmuebleException ex) {
             Datos.Procedimientos.escribirEnLog("Error al eliminar inmueble #" + id + ": " + ex);
-
-            String mensaje = "23503".equals(ex.getSQLState())
-                    ? "No se puede eliminar el inmueble porque tiene contratos "
-                      + "u otros registros asociados."
-                    : "No se pudo completar el borrado del inmueble.";
-
-            JOptionPane.showMessageDialog(this, mensaje);
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Eliminar inmueble",
+                    JOptionPane.WARNING_MESSAGE);
         }
     }
 

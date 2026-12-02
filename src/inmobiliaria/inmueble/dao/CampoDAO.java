@@ -1,0 +1,1 @@
+package inmobiliaria.inmueble.dao;import inmobiliaria.inmueble.dto.CampoDTO;import java.sql.*;public interface CampoDAO{CampoDTO findByPropertyId(Connection c,int id)throws SQLException;boolean lockProperty(Connection c,int id)throws SQLException;int update(Connection c,CampoDTO d)throws SQLException;int insert(Connection c,CampoDTO d)throws SQLException;}

@@ -1,0 +1,4 @@
+package inmobiliaria.persona.service;
+import inmobiliaria.persona.dao.BajaPersonaDAO;import inmobiliaria.infraestructura.jdbc.*;import java.sql.*;
+public final class BajaPersonaService{private final BajaPersonaDAO dao;private final JdbcTransactionManager tx;public BajaPersonaService(BajaPersonaDAO d,JdbcTransactionManager t){dao=d;tx=t;}public boolean desactivar(final int id)throws BajaPersonaException{if(id<=0)throw new BajaPersonaException("La persona no es válida");if(id==1)throw new BajaPersonaException("La persona genérica del sistema no puede desactivarse");try{return tx.execute(new TransactionalWork<Boolean>(){public Boolean execute(Connection c)throws SQLException{if(!dao.exists(c,id))return false;dao.deactivateUsers(c,id);dao.deactivatePerson(c,id);return true;}});}catch(SQLException e){throw new BajaPersonaException("No se pudo desactivar la persona",e);}}
+}

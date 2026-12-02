@@ -1,0 +1,2 @@
+package inmobiliaria.inmueble.dao;import inmobiliaria.inmueble.dto.InmueblePersistenciaDTO;import java.sql.*;import java.util.*;
+public interface InmueblePersistenciaDAO{int insert(Connection c,InmueblePersistenciaDTO d)throws SQLException;int update(Connection c,InmueblePersistenciaDTO d,String newState)throws SQLException;List<String> findStoredTypes(Connection c,int id)throws SQLException;int deleteType(Connection c,int id,String type)throws SQLException;}

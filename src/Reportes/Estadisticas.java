@@ -21,12 +21,31 @@ import com.itextpdf.text.Phrase;
 import com.itextpdf.text.pdf.PdfPCell;
 import com.itextpdf.text.pdf.PdfPTable;
 import com.itextpdf.text.pdf.PdfWriter;
+import inmobiliaria.contabilidad.dao.jdbc.JdbcBalanceCajaDAO;
+import inmobiliaria.contabilidad.dto.BalanceCajaDTO;
+import inmobiliaria.contabilidad.service.BalanceCajaService;
+import inmobiliaria.contabilidad.service.CajaDiariaException;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
+import inmobiliaria.facturacion.dao.jdbc.JdbcResumenVentaDAO;
+import inmobiliaria.facturacion.dto.PagoImpresionDTO;
+import inmobiliaria.facturacion.dto.ResumenVentaDTO;
+import inmobiliaria.facturacion.service.ResumenVentaService;
+import inmobiliaria.facturacion.dao.jdbc.JdbcEstadisticaProductoDAO;
+import inmobiliaria.facturacion.dto.CategoriaVendidaDTO;
+import inmobiliaria.facturacion.dto.EstadisticaProductoDTO;
+import inmobiliaria.facturacion.dto.ProductoVendidoDTO;
+import inmobiliaria.facturacion.service.EstadisticaProductoService;
+import inmobiliaria.facturacion.service.FacturacionException;
 import java.awt.Cursor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.sql.ResultSet;
+import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.LinkedList;
 import javax.swing.ImageIcon;
@@ -42,6 +61,17 @@ import org.apache.poi.hssf.usermodel.HSSFWorkbook;
  */
 public class Estadisticas extends javax.swing.JDialog {
     int tipo;
+    private final BalanceCajaService balanceCajaService = new BalanceCajaService(
+            new JdbcBalanceCajaDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final ResumenVentaService resumenVentaService = new ResumenVentaService(
+            new JdbcResumenVentaDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final EstadisticaProductoService estadisticaProductoService =
+            new EstadisticaProductoService(new JdbcEstadisticaProductoDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private static final DateTimeFormatter DATE_FORMAT =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy");
     /**
      * Creates new form FechasResumenVentas
      */
@@ -54,7 +84,55 @@ public class Estadisticas extends javax.swing.JDialog {
         this.tipo = tipo;
     }
 
-    private void estadisticasDeProds(){     
+    private void estadisticasDeProds(){
+        try {
+            btnGenerar.setCursor(new Cursor(Cursor.WAIT_CURSOR));
+            int row=0;
+            HSSFWorkbook workbook=new HSSFWorkbook(new FileInputStream(
+                    "src/Reportes/estadisticas/productos.xls"));
+            HSSFSheet sheet=workbook.getSheetAt(0);
+            LocalDate desde=new java.sql.Date(dtFechaDesde.getDate().getTime()).toLocalDate();
+            LocalDate hasta=new java.sql.Date(dtFechaHasta.getDate().getTime()).toLocalDate();
+            sheet.getRow(row).getCell(1).setCellValue("ESTADISTICAS EN VENTAS DESDE "
+                    +DATE_FORMAT.format(desde)+" HASTA "+DATE_FORMAT.format(hasta));
+            EstadisticaProductoDTO estadistica=estadisticaProductoService.consultar(desde,hasta);
+            row+=3;
+            for(ProductoVendidoDTO producto:estadistica.getProductos()){
+                RowCopy.copyRow(workbook,sheet,row,row+1);
+                HSSFRow fila=sheet.getRow(row);
+                fila.getCell(1).setCellValue(producto.getDescripcion());
+                fila.getCell(2).setCellValue(producto.getCantidad().toPlainString());
+                row++;
+            }
+            row+=4;
+            BigDecimal total=BigDecimal.ZERO;
+            for(CategoriaVendidaDTO categoria:estadistica.getCategorias()){
+                RowCopy.copyRow(workbook,sheet,row,row+1);
+                HSSFRow fila=sheet.getRow(row);
+                fila.getCell(1).setCellValue(categoria.getNombre());
+                fila.getCell(2).setCellValue(categoria.getCantidad().toPlainString());
+                fila.getCell(3).setCellValue("$"+categoria.getTotal().toPlainString());
+                total=total.add(categoria.getTotal());
+                row++;
+            }
+            row+=2;
+            sheet.getRow(row).getCell(2).setCellValue("$"+total.setScale(2,
+                    java.math.RoundingMode.HALF_UP).toPlainString());
+            String fechaDesde=desde.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
+            String fechaHasta=hasta.format(DateTimeFormatter.ofPattern("ddMMyyyy"));
+            guardarXLS(workbook,"Ventas","EstadisticasProds"+fechaDesde+"-"+fechaHasta+".xls");
+        } catch(FacturacionException ex){
+            Datos.Procedimientos.escribirEnLog("Estadísticas de productos no disponibles: "+ex);
+            JOptionPane.showMessageDialog(this,ex.getMessage(),"Estadísticas de productos",
+                    JOptionPane.WARNING_MESSAGE);
+        } catch(Exception ex){
+            Datos.Procedimientos.escribirEnLog("Impresion estads de prods!! \n"+ex);
+        } finally {
+            btnGenerar.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));
+        }
+    }
+
+    private void estadisticasDeProdsLegacy(){     
         try {
             btnGenerar.setCursor(new Cursor(Cursor.WAIT_CURSOR));
             int row = 0;
@@ -195,53 +273,46 @@ public class Estadisticas extends javax.swing.JDialog {
             sheet.getRow(row).getCell(1).setCellValue("RESUMEN DE VENTAS DESDE "+fechaD+" HASTA "+fechaH);           
             
             row += 2;
-            String consultaProductos = "SELECT tipo_comprobante, nro_comprobante, total_comprobante, fecha_comprobante, id_comprobante\n" +
-                "FROM inmobiliaria.comprobante\n" +
-                "WHERE fecha_comprobante>='"+fechaD.toString()+"' AND fecha_comprobante<='"+fechaH.toString()+"' AND estado_comprobante='Aprobado'\n" +
-                "ORDER BY fecha_comprobante;";
-            java.sql.ResultSet rsProd = ProcedimientosSQL.SqlMetodo.runQuery(consultaProductos);
-            float totalF = 0;
-            float totalR = 0;
-            while (rsProd.next()){
-                if (!rsProd.getString(1).equals("Recibo")){
+            LocalDate desde = new java.sql.Date(dtFechaDesde.getDate().getTime()).toLocalDate();
+            LocalDate hasta = new java.sql.Date(dtFechaHasta.getDate().getTime()).toLocalDate();
+            BigDecimal totalF = BigDecimal.ZERO;
+            BigDecimal totalR = BigDecimal.ZERO;
+            for (ResumenVentaDTO venta : resumenVentaService.consultar(desde, hasta)) {
                     RowCopy.copyRow(workbook, sheet, row, row+1);
                     HSSFRow fila = sheet.getRow(row);
-                    fila.getCell(1).setCellValue(rsProd.getString(1));
-                    fila.getCell(2).setCellValue(rsProd.getString(2));
+                    fila.getCell(1).setCellValue(venta.getTipo());
+                    fila.getCell(2).setCellValue(String.valueOf(venta.getNumero()));
                     
-                    java.sql.ResultSet rsPagos = ProcedimientosSQL.SqlMetodo.runQuery("SELECT tipo_pago, monto_pago\n" +
-                        "  FROM inmobiliaria.pago WHERE id_comprobante_pago="+rsProd.getInt(5)+";");
-                    while (rsPagos.next()){
-                        if (rsPagos.getString(1).equals("Efectivo"))
-                            fila.getCell(4).setCellValue("$"+rsPagos.getFloat(2));
-                        if (rsPagos.getString(1).equals("Cheque"))
-                            fila.getCell(5).setCellValue("$"+rsPagos.getFloat(2));
-                        if (rsPagos.getString(1).equals("Tarjeta De Debito"))
-                            fila.getCell(6).setCellValue("$"+rsPagos.getFloat(2));
-                        if (rsPagos.getString(1).equals("Tarjeta De Credito"))
-                            fila.getCell(7).setCellValue("$"+rsPagos.getFloat(2));
-                        if (rsPagos.getString(1).equals("Cuenta Corriente"))
-                            fila.getCell(8).setCellValue("$"+rsPagos.getFloat(2));                        
+                    for (PagoImpresionDTO pago : venta.getPagos()) {
+                        if (pago.getTipo().equals("Efectivo"))
+                            fila.getCell(4).setCellValue("$"+pago.getMonto().toPlainString());
+                        if (pago.getTipo().equals("Cheque"))
+                            fila.getCell(5).setCellValue("$"+pago.getMonto().toPlainString());
+                        if (pago.getTipo().equals("Tarjeta De Debito"))
+                            fila.getCell(6).setCellValue("$"+pago.getMonto().toPlainString());
+                        if (pago.getTipo().equals("Tarjeta De Credito"))
+                            fila.getCell(7).setCellValue("$"+pago.getMonto().toPlainString());
+                        if (pago.getTipo().equals("Cuenta Corriente"))
+                            fila.getCell(8).setCellValue("$"+pago.getMonto().toPlainString());
                     }
                     
-                    if (rsProd.getString(1).equals("Recibo X")){
-                        fila.getCell(9).setCellValue("$"+rsProd.getFloat(3));
-                        totalF+=rsProd.getFloat(3);
+                    if (venta.getTipo().equals("Recibo X")){
+                        fila.getCell(9).setCellValue("$"+venta.getTotal().toPlainString());
+                        totalF=totalF.add(venta.getTotal());
                     } else {
-                        fila.getCell(9).setCellValue("$-"+rsProd.getFloat(3));
-                        totalR+=rsProd.getFloat(3);
+                        fila.getCell(9).setCellValue("$-"+venta.getTotal().toPlainString());
+                        totalR=totalR.add(venta.getTotal());
                     }
-                    fila.getCell(3).setCellValue(new SimpleDateFormat("dd/MM/yyyy").format(rsProd.getDate(4)));
+                    fila.getCell(3).setCellValue(DATE_FORMAT.format(venta.getFecha()));
                     row++;
-                }
             }
             row += 2;
                 
-            sheet.getRow(row).getCell(8).setCellValue("$"+Datos.Procedimientos.truncar(totalF));
+            sheet.getRow(row).getCell(8).setCellValue("$"+totalF.setScale(2,java.math.RoundingMode.HALF_UP).toPlainString());
             row++;
-            sheet.getRow(row).getCell(8).setCellValue("$"+Datos.Procedimientos.truncar(totalR));
+            sheet.getRow(row).getCell(8).setCellValue("$"+totalR.setScale(2,java.math.RoundingMode.HALF_UP).toPlainString());
             row++;
-            sheet.getRow(row).getCell(8).setCellValue("$"+Datos.Procedimientos.truncar((totalF-totalR)));
+            sheet.getRow(row).getCell(8).setCellValue("$"+totalF.subtract(totalR).setScale(2,java.math.RoundingMode.HALF_UP).toPlainString());
 
             //GUARDAR
             String fechaDesde = new SimpleDateFormat("ddMMyyyy").format(this.dtFechaDesde.getDate());
@@ -313,32 +384,34 @@ public class Estadisticas extends javax.swing.JDialog {
             String fechaH = new SimpleDateFormat("dd/MM/yyyy").format(this.dtFechaHasta.getDate());
             sheet.getRow(row).getCell(1).setCellValue("BALANCE DE CAJAS DESDE "+fechaD+" HASTA "+fechaH);        
             row += 2;
-            String consultaCajas = "SELECT fecha_cajadiaria, apertura_cajadiaria, cierre_cajadiaria\n" +
-                "  FROM inmobiliaria.cajadiaria "
-                + "WHERE fecha_cajadiaria>='"+fechaD.toString()+"' AND fecha_cajadiaria<='"+fechaH.toString()+"'\n"
-                + " ORDER BY fecha_cajadiaria;";
-            java.sql.ResultSet rsCaja = ProcedimientosSQL.SqlMetodo.runQuery(consultaCajas);
-            float total=0;
-            while (rsCaja.next()){
+            LocalDate desde = new java.sql.Date(dtFechaDesde.getDate().getTime()).toLocalDate();
+            LocalDate hasta = new java.sql.Date(dtFechaHasta.getDate().getTime()).toLocalDate();
+            BigDecimal total=BigDecimal.ZERO;
+            for (BalanceCajaDTO balance : balanceCajaService.consultar(desde, hasta)) {
                 RowCopy.copyRow(workbook, sheet, row, row+1);
                 HSSFRow fila = sheet.getRow(row);
-                fila.getCell(1).setCellValue(new SimpleDateFormat("dd/MM/yyyy").format(rsCaja.getDate(1)));
-                fila.getCell(2).setCellValue(Datos.Procedimientos.truncar(rsCaja.getFloat(2)));
-                fila.getCell(3).setCellValue(Datos.Procedimientos.truncar(rsCaja.getFloat(3)));
-                total += (rsCaja.getFloat(3)-rsCaja.getFloat(2));
-                fila.getCell(4).setCellValue(Datos.Procedimientos.truncar(rsCaja.getFloat(3)-rsCaja.getFloat(2)));
+                fila.getCell(1).setCellValue(DATE_FORMAT.format(balance.getFecha()));
+                fila.getCell(2).setCellValue(balance.getApertura().toPlainString());
+                fila.getCell(3).setCellValue(balance.getCierre().toPlainString());
+                total = total.add(balance.getDiferencia());
+                fila.getCell(4).setCellValue(balance.getDiferencia().toPlainString());
                 row++;
             }
             row += 2;
   
-            sheet.getRow(row).getCell(4).setCellValue("$"+Datos.Procedimientos.truncar(total));
+            sheet.getRow(row).getCell(4).setCellValue("$"+total.setScale(2,
+                    java.math.RoundingMode.HALF_UP).toPlainString());
 
             //GUARDAR
             String fechaDesde = new SimpleDateFormat("ddMMyyyy").format(this.dtFechaDesde.getDate());
             String fechaHasta = new SimpleDateFormat("ddMMyyyy").format(this.dtFechaHasta.getDate());            
             guardarXLS(workbook,"Balances","BalanceCaja"+fechaDesde+"-"+fechaHasta+".xls");
             btnGenerar.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));
-        }  catch (Exception ex){
+        } catch (CajaDiariaException ex) {
+            Datos.Procedimientos.escribirEnLog("Balance de caja no disponible: " + ex.toString());
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Balance de cajas",
+                    JOptionPane.WARNING_MESSAGE);
+        } catch (Exception ex){
             ex.printStackTrace();
             Datos.Procedimientos.escribirEnLog("Impresion balance caja!! \n"+ex.toString());
         }    

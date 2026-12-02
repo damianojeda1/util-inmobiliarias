@@ -1,12 +1,13 @@
 package Consulta;
 
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.LinkedList;
-import javax.swing.DefaultListModel;
-import javax.swing.JFrame;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
+import inmobiliaria.inmueble.dao.jdbc.JdbcSelectorInmuebleDAO;
+import inmobiliaria.inmueble.dto.InmuebleSeleccionDTO;
+import inmobiliaria.inmueble.service.SelectorInmuebleException;
+import inmobiliaria.inmueble.service.SelectorInmuebleService;
+import java.util.List;
 import javax.swing.JOptionPane;
 
 
@@ -14,6 +15,9 @@ public class ElegirInmueble extends javax.swing.JDialog {
 
     String estado;
     public Tripla seleccionado;
+    private final SelectorInmuebleService selectorInmuebleService =
+            new SelectorInmuebleService(new JdbcSelectorInmuebleDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
     
     public ElegirInmueble(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
@@ -153,32 +157,22 @@ public class ElegirInmueble extends javax.swing.JDialog {
 
 
     public void listarInmuebles(){
-        javax.swing.table.DefaultTableModel model = (javax.swing.table.DefaultTableModel) tblViaje.getModel();        
-        while(model.getRowCount()>0) model.removeRow(0);   
-        SqlMetodo sql = new SqlMetodo();
-        ResultSet rs = SqlMetodo.runQuery("SELECT id_inmueble, direccion_inmueble, tipo_inmueble, piso_departamento, dpto_departamento \n"
-                    + " FROM inmobiliaria.inmueble \n"                
-                    + " LEFT JOIN inmobiliaria.departamento ON id_inmueble_departamento = id_inmueble \n"
-                    + " WHERE  (direccion_inmueble ILIKE '%"+tfInmueble.getText()+"%' OR tipo_inmueble ILIKE '%"+tfInmueble.getText()+"%')\n"
-                    + " AND id_inmueble NOT IN (SELECT id_inmueble_contratoalquiler FROM inmobiliaria.contratoalquiler WHERE estado_contratoalquiler = 'Vigente')\n"       
-                    + " AND (estado_inmueble='Alquiler-Venta' OR estado_inmueble='Finalizado' OR estado_inmueble='Alquiler' OR estado_inmueble='"+this.estado+"') \n"
-                    + " ORDER BY tipo_inmueble;");
-        int i=0;
         try {
-              while (rs.next()){
-                  model.setNumRows(i+1);
-                  tblViaje.setModel(model);
-                  String direccion = rs.getString("direccion_inmueble")+(rs.getString("tipo_inmueble").equals("Departamento") ? " Piso:"+rs.getString("piso_departamento")+"-"+rs.getString("dpto_departamento") : "");
-                  Tripla t = new Tripla(rs.getInt("id_inmueble"), direccion, rs.getString("tipo_inmueble"));
-                  tblViaje.setValueAt(t, i, 0);
-                  tblViaje.setValueAt(direccion, i, 1);
-
-                  i++;
-              }
-        } catch (SQLException ex) {
-              JFrame frame= new JFrame();
-              JOptionPane.showMessageDialog(frame,"Error al listar los inmuebles.","",JOptionPane.WARNING_MESSAGE);
-              Datos.Procedimientos.escribirEnLog("Error al listar los inmuebles linea 80: "+ex);
+            List<InmuebleSeleccionDTO> inmuebles =
+                    selectorInmuebleService.listar(estado, tfInmueble.getText());
+            javax.swing.table.DefaultTableModel model =
+                    (javax.swing.table.DefaultTableModel) tblViaje.getModel();
+            model.setRowCount(0);
+            for (InmuebleSeleccionDTO inmueble : inmuebles) {
+                String direccion = inmueble.getDireccionPresentacion();
+                model.addRow(new Object[] {
+                    new Tripla(inmueble.getId(), direccion, inmueble.getTipo()), direccion
+                });
+            }
+        } catch (SelectorInmuebleException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Inmuebles",
+                    JOptionPane.WARNING_MESSAGE);
+            Datos.Procedimientos.escribirEnLog("Error al listar inmuebles: " + ex);
         }
     }
 

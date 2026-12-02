@@ -5,7 +5,6 @@
  */
 package ABM;
 
-import java.sql.ResultSet;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -14,6 +13,7 @@ import javax.swing.JOptionPane;
  * @author Damian
  */
 public class ABMLocal extends javax.swing.JFrame {
+    private final inmobiliaria.inmueble.service.LocalService localService = new inmobiliaria.inmueble.service.LocalService(new inmobiliaria.inmueble.dao.jdbc.JdbcLocalDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     Objetos.Inmueble inm;
     boolean editando;
     
@@ -450,23 +450,7 @@ public class ABMLocal extends javax.swing.JFrame {
             inm.actualizarDB();
         }  
         try {
-            ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Local' FROM inmobiliaria.local WHERE id_inmueble_local = "+inm.getId());
-            boolean actualizar = editando && rs.next();
-            if (actualizar){
-                ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.local\n" +
-                    "SET  expensa_local="+tfExpensas.getText()+", cochera_local="+tfCapacidadC.getText()+", estacionamiento_local="+rbtnEstS.isSelected()+", \n" +
-                    "bano_local="+tfBanos.getText()+", cocina_local="+rbtnCocinaS.isSelected()+", calefaccion_local='"+cbCalef.getSelectedItem()+"', edificado_local="+tfEdificado.getText()+", \n" +
-                    "ambiente_local="+tfAmbientes.getText()+", aire_local="+rbtnAireS.isSelected()+"\n" +
-                    " WHERE id_inmueble_local= "+inm.getId()+" ;");
-            } else {
-                ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.local(\n" +
-                "            expensa_local, cochera_local, estacionamiento_local, \n" +
-                "            bano_local, cocina_local, calefaccion_local, edificado_local, \n" +
-                "            ambiente_local, aire_local, id_inmueble_local)\n" +
-                "    VALUES ("+this.tfExpensas.getText()+", "+this.tfCapacidadC.getText()+", "+this.rbtnEstS.isSelected()+", \n" +
-                "            "+this.tfBanos.getText()+", "+this.rbtnCocinaS.isSelected()+", '"+this.cbCalef.getSelectedItem()+"', "+this.tfEdificado.getText()+", \n" +
-                "            "+this.tfAmbientes.getText()+", "+this.rbtnAireS.isSelected()+", "+this.inm.getId()+");");
-            }
+            localService.guardar(datosLocal());
         } catch (Exception ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 471 metodo continuar en la clase ABMLocal.java: "+ex);
         }
@@ -476,32 +460,24 @@ public class ABMLocal extends javax.swing.JFrame {
     }        
     //BLOQUE DE EDICION
     private boolean extraerLocal(){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_local, expensa_local, cochera_local, estacionamiento_local, \n" +
-                                                            "bano_local, cocina_local, calefaccion_local, edificado_local, \n" +
-                                                            "ambiente_local, aire_local, observacion_inmueble\n" +
-                                                            "FROM inmobiliaria.local INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_local WHERE id_inmueble_local="+inm.getId()+";");
         try {
-            if (rs.next()){
-                if (!rs.getString("observacion_inmueble").isEmpty()){
-                    String [] obs = rs.getString("observacion_inmueble").split("Local: ");
+            inmobiliaria.inmueble.dto.LocalDTO d=localService.buscar(inm.getId());
+            if (d!=null){
+                if (d.getObservacionInmueble()!=null&&!d.getObservacionInmueble().isEmpty()){
+                    String [] obs = d.getObservacionInmueble().split("Local: ");
                     if (obs.length>1)
                         taObs.setText(obs[1].split("-")[0]);
                 }
-                tfEdificado.setText(String.valueOf(rs.getInt("edificado_local")));
-                tfAmbientes.setText(rs.getString("ambiente_local"));
-                tfExpensas.setText(rs.getString("expensa_local"));
-                tfBanos.setText(rs.getString("bano_local"));
-                tfCapacidadC.setText(rs.getString("cochera_local"));
-                cbCalef.setSelectedItem(rs.getString("calefaccion_local"));
-                if (rs.getBoolean("estacionamiento_local"))
+                tfEdificado.setText(d.getEdificado().toPlainString()); tfAmbientes.setText(String.valueOf(d.getAmbientes())); tfExpensas.setText(d.getExpensa()==null?"0":d.getExpensa().toPlainString()); tfBanos.setText(String.valueOf(d.getBanos())); tfCapacidadC.setText(String.valueOf(d.getCocheras())); cbCalef.setSelectedItem(d.getCalefaccion());
+                if (d.isEstacionamiento())
                     rbtnEstS.setSelected(true);
                 else
                     rbtnEstN.setSelected(true);
-                if (rs.getBoolean("cocina_local"))
+                if (d.isCocina())
                     rbtnCocinaS.setSelected(true);
                 else
                     rbtnCocinaN.setSelected(true);
-                if (rs.getBoolean("aire_local"))
+                if (d.isAire())
                     rbtnAireS.setSelected(true);
                 else
                     rbtnAireN.setSelected(true);
@@ -515,6 +491,7 @@ public class ABMLocal extends javax.swing.JFrame {
             return false;
         }
     }
+    private inmobiliaria.inmueble.dto.LocalDTO datosLocal(){return new inmobiliaria.inmueble.dto.LocalDTO(inm.getId(),new java.math.BigDecimal(tfExpensas.getText()),Integer.parseInt(tfCapacidadC.getText()),rbtnEstS.isSelected(),Integer.parseInt(tfBanos.getText()),rbtnCocinaS.isSelected(),String.valueOf(cbCalef.getSelectedItem()),new java.math.BigDecimal(tfEdificado.getText()),Integer.parseInt(tfAmbientes.getText()),rbtnAireS.isSelected(),"",inm.getObservacion());}
     
     public void mostrar(Objetos.Inmueble inm, boolean editando){
         setVisible(true);

@@ -5,7 +5,6 @@
  */
 package ABM;
 
-import java.sql.ResultSet;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -14,6 +13,7 @@ import javax.swing.JOptionPane;
  * @author Damian
  */
 public class ABMCochera extends javax.swing.JFrame {
+    private final inmobiliaria.inmueble.service.CocheraService cocheraService=new inmobiliaria.inmueble.service.CocheraService(new inmobiliaria.inmueble.dao.jdbc.JdbcCocheraDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     Objetos.Inmueble inm;
     boolean editando;
     /**
@@ -309,21 +309,7 @@ public class ABMCochera extends javax.swing.JFrame {
         } else {
             inm.actualizarDB();
         }  
-        try {
-            ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Cochera' FROM inmobiliaria.cochera WHERE id_inmueble_cochera = "+inm.getId());
-            boolean actualizar = editando && rs.next();
-            if (actualizar){
-                ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.cochera\n" +
-                                                "SET  capacidad_cochera="+tfCapacidad.getText()+", capacidadtechada_cochera="+tfCapacidadT.getText()+", \n" +
-                                                "bano_cochera="+tfBanos.getText()+", oficina_cochera="+tfOficinas.getText()+", nropisos_cochera="+this.tfPisos.getText()+"\n" +
-                                                " WHERE id_inmueble_cochera = "+inm.getId()+" ;");
-            } else {
-                ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.cochera(\n" +
-                "            capacidad_cochera, capacidadtechada_cochera, bano_cochera, \n" +
-                "            oficina_cochera, nropisos_cochera, id_inmueble_cochera)\n" +
-                "    VALUES ("+this.tfCapacidad.getText()+", "+this.tfCapacidadT.getText()+", "+this.tfBanos.getText()+", \n" +
-                "            "+this.tfOficinas.getText()+", "+this.tfPisos.getText()+", "+this.inm.getId()+");");
-            } 
+        try {cocheraService.guardar(new inmobiliaria.inmueble.dto.CocheraDTO(inm.getId(),Integer.parseInt(tfCapacidad.getText()),Integer.parseInt(tfCapacidadT.getText()),Integer.parseInt(tfBanos.getText()),Integer.parseInt(tfOficinas.getText()),Integer.parseInt(tfPisos.getText()),taObs.getText(),inm.getObservacion()));
         } catch (Exception ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 328 metodo continuar() en la clase ABMCochera.java: "+ex);
         }
@@ -332,21 +318,14 @@ public class ABMCochera extends javax.swing.JFrame {
         this.dispose();
     }  
     private boolean extraerCochera(){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_cochera, capacidad_cochera, capacidadtechada_cochera, bano_cochera, \n" +
-                                                            "oficina_cochera, nropisos_cochera, observacion_inmueble\n" +
-                                                            " FROM inmobiliaria.cochera INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_cochera WHERE id_inmueble_cochera="+this.inm.getId()+";");
         try {
-            if (rs.next()){
-                if (!rs.getString("observacion_inmueble").isEmpty()){
-                    String [] obs = rs.getString("observacion_inmueble").split("Cochera: ");
+            inmobiliaria.inmueble.dto.CocheraDTO co=cocheraService.buscar(inm.getId());if(co!=null){
+                if (co.getObservacionInmueble()!=null&&!co.getObservacionInmueble().isEmpty()){
+                    String [] obs = co.getObservacionInmueble().split("Cochera: ");
                     if (obs.length>1)
                         taObs.setText(obs[1].split("-")[0]);
                 }
-                tfCapacidad.setText(String.valueOf(rs.getInt("capacidad_cochera")));
-                tfCapacidadT.setText(String.valueOf(rs.getInt("capacidadtechada_cochera")));
-                tfBanos.setText(String.valueOf(rs.getInt("bano_cochera")));
-                tfOficinas.setText(String.valueOf(rs.getInt("oficina_cochera")));
-                tfPisos.setText(String.valueOf(rs.getInt("nropisos_cochera")));
+                tfCapacidad.setText(String.valueOf(co.getCapacidad()));tfCapacidadT.setText(String.valueOf(co.getCapacidadTechada()));tfBanos.setText(String.valueOf(co.getBanos()));tfOficinas.setText(String.valueOf(co.getOficinas()));tfPisos.setText(String.valueOf(co.getPisos()));
 
                 return true;
             }else 

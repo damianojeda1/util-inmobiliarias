@@ -16,8 +16,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.LinkedList;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
@@ -38,6 +42,21 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.JButton;
 import javax.swing.plaf.basic.BasicButtonUI;
 import java.awt.Insets;
+import inmobiliaria.facturacion.dao.JdbcReciboAlquilerDAO;
+import inmobiliaria.facturacion.dao.JdbcLiquidacionDAO;
+import inmobiliaria.facturacion.dao.JdbcReciboGeneralDAO;
+import inmobiliaria.facturacion.dto.ItemComprobanteDTO;
+import inmobiliaria.facturacion.dto.LiquidacionDTO;
+import inmobiliaria.facturacion.dto.PagoComprobanteDTO;
+import inmobiliaria.facturacion.dto.ReciboAlquilerDTO;
+import inmobiliaria.facturacion.dto.ReciboGeneralDTO;
+import inmobiliaria.facturacion.dto.ServicioComprobanteDTO;
+import inmobiliaria.facturacion.service.FacturacionException;
+import inmobiliaria.facturacion.service.LiquidacionService;
+import inmobiliaria.facturacion.service.ReciboAlquilerService;
+import inmobiliaria.facturacion.service.ReciboGeneralService;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
 
 public class Facturacion extends javax.swing.JFrame {
     private LinkedList<Tripla> item = new LinkedList();
@@ -53,6 +72,15 @@ public class Facturacion extends javax.swing.JFrame {
     public Comprobante comp = new Comprobante();
     public Comprobante compR = new Comprobante();
     public Comprobante compLiq = new Comprobante();
+    private final ReciboAlquilerService reciboAlquilerService = new ReciboAlquilerService(
+            new JdbcReciboAlquilerDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final LiquidacionService liquidacionService = new LiquidacionService(
+            new JdbcLiquidacionDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final ReciboGeneralService reciboGeneralService = new ReciboGeneralService(
+            new JdbcReciboGeneralDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
 
     public Facturacion() {
         initComponents();
@@ -1842,34 +1870,125 @@ public class Facturacion extends javax.swing.JFrame {
     //--------------------- Talonario  ----------------------------------
     public void facturar(){
         if (controlGeneral()){
-            cargarObjetoComprobante();
-            LogicaFactura l = new LogicaFactura(comp);
-            l.guardarFactura();
-            imprimirFactura();
-            limpiarPantalla();
-            Datos.Instancias.getInstance().pantallaPrincipal.refrezcarListas("Alquiler");
-            Datos.Instancias.getInstance().pantallaPrincipal.refrezcarListas("AlquilerTodos");
+            try {
+                comp.setIdComprobante(reciboAlquilerService.emitir(crearReciboAlquilerDTO()));
+                imprimirFactura();
+                limpiarPantalla();
+                Datos.Instancias.getInstance().pantallaPrincipal.refrezcarListas("Alquiler");
+                Datos.Instancias.getInstance().pantallaPrincipal.refrezcarListas("AlquilerTodos");
+            } catch (FacturacionException | RuntimeException ex) {
+                Datos.Procedimientos.escribirEnLog("Error al emitir recibo de alquiler: " + ex);
+                JOptionPane.showMessageDialog(this, ex.getMessage(),
+                        "No se pudo emitir el recibo", JOptionPane.ERROR_MESSAGE);
+                calcularNroComprobantes();
+            }
         }
     }    
+
+    private ReciboAlquilerDTO crearReciboAlquilerDTO() {
+        List<ItemComprobanteDTO> items = new ArrayList<ItemComprobanteDTO>();
+        for (int row = 0; row < tblTalonario.getRowCount(); row++) {
+            try {
+                Date date = new SimpleDateFormat("dd/MM/yyyy")
+                        .parse(tblTalonario.getValueAt(row, 0).toString());
+                items.add(new ItemComprobanteDTO(
+                        tblTalonario.getValueAt(row, 1).toString(),
+                        date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate(),
+                        new BigDecimal(tblTalonario.getValueAt(row, 2).toString())));
+            } catch (ParseException ex) {
+                throw new IllegalArgumentException("Hay una fecha de item invalida", ex);
+            }
+        }
+
+        List<PagoComprobanteDTO> pagos = new ArrayList<PagoComprobanteDTO>();
+        agregarPagoDTO(pagos, "Efectivo", tfTalonarioEfe);
+        agregarPagoDTO(pagos, "Cheque", tfTalonarioCheque);
+
+        List<ServicioComprobanteDTO> servicios = new ArrayList<ServicioComprobanteDTO>();
+        servicios.add(new ServicioComprobanteDTO(1, chkMunicipal.isSelected() ? 1 : 0));
+        servicios.add(new ServicioComprobanteDTO(2, chkEmos.isSelected() ? 1 : 0));
+        servicios.add(new ServicioComprobanteDTO(3, chkExpensas.isSelected() ? 1 : 0));
+
+        Integer seller = Datos.Macros.getID_PERSONA();
+        if (seller == null) throw new IllegalStateException("No hay un vendedor identificado");
+        LocalDate receiptDate = dateFecha.getDate().toInstant()
+                .atZone(ZoneId.systemDefault()).toLocalDate();
+        return new ReciboAlquilerDTO(maxFactura, receiptDate, leerTotal(tfTotal),
+                id_alquiler, seller.intValue(), taObsTalonario.getText(), items, pagos, servicios);
+    }
+
+    private void agregarPagoDTO(List<PagoComprobanteDTO> payments, String type, JTextField field) {
+        BigDecimal amount = leerImportePago(field);
+        if (amount.signum() > 0) payments.add(new PagoComprobanteDTO(type, amount));
+    }
     
     public void facturarLiq(){    
         if (controlGeneralLiq()){
-            cargarObjetoComprobanteLiq();
-            LogicaFactura l = new LogicaFactura(compLiq);
-            l.guardarLiquidacion(id_alquilerliquidacion, id_comprobantealquiler_asociado);                
-            imprimirLiquidacion();
-            limpiarPantalla();
+            try {
+                compLiq.setIdComprobante(liquidacionService.emitir(crearLiquidacionDTO()));
+                imprimirLiquidacion();
+                limpiarPantalla();
+            } catch (FacturacionException | RuntimeException ex) {
+                Datos.Procedimientos.escribirEnLog("Error al emitir liquidacion: " + ex);
+                JOptionPane.showMessageDialog(this, ex.getMessage(),
+                        "No se pudo emitir la liquidacion", JOptionPane.ERROR_MESSAGE);
+                calcularNroComprobantes();
+            }
         }
     }    
+
+    private LiquidacionDTO crearLiquidacionDTO() {
+        List<ItemComprobanteDTO> items = new ArrayList<ItemComprobanteDTO>();
+        for (int row = 0; row < tblTalonarioLiq.getRowCount(); row++) {
+            try {
+                Date date = new SimpleDateFormat("dd/MM/yyyy")
+                        .parse(tblTalonarioLiq.getValueAt(row, 0).toString());
+                items.add(new ItemComprobanteDTO(
+                        tblTalonarioLiq.getValueAt(row, 1).toString(),
+                        date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate(),
+                        new BigDecimal(tblTalonarioLiq.getValueAt(row, 2).toString())));
+            } catch (ParseException ex) {
+                throw new IllegalArgumentException("Hay una fecha de item invalida", ex);
+            }
+        }
+        List<PagoComprobanteDTO> payments = new ArrayList<PagoComprobanteDTO>();
+        agregarPagoDTO(payments, "Efectivo", tfLiquidacionEfe);
+        agregarPagoDTO(payments, "Cheque", tfLiquidacionCheque);
+        Integer seller = Datos.Macros.getID_PERSONA();
+        if (seller == null) throw new IllegalStateException("No hay un vendedor identificado");
+        LocalDate date = dateFechaLiq.getDate().toInstant()
+                .atZone(ZoneId.systemDefault()).toLocalDate();
+        return new LiquidacionDTO(maxLiquidacion, date, leerTotal(tfTotalLiq),
+                id_alquilerliquidacion, seller.intValue(), id_comprobantealquiler_asociado,
+                taObsLiquidacion.getText(), items, payments);
+    }
     
     private void facturarRecibo(){
         if (controlGeneralRecibo()){
-            cargarObjetoComprobanteRecibo();
-            LogicaFactura l = new LogicaFactura(comp);
-            l.guardarRecibo(); 
-            imprimirRecibo();
-            limpiarPantalla();
+            try {
+                comp.setIdComprobante(reciboGeneralService.emitir(crearReciboGeneralDTO()));
+                imprimirRecibo();
+                limpiarPantalla();
+            } catch (FacturacionException | RuntimeException ex) {
+                Datos.Procedimientos.escribirEnLog("Error al emitir Recibo X: " + ex);
+                JOptionPane.showMessageDialog(this, ex.getMessage(),
+                        "No se pudo emitir el Recibo X", JOptionPane.ERROR_MESSAGE);
+                calcularNroComprobantes();
+            }
         }   
+    }
+
+    private ReciboGeneralDTO crearReciboGeneralDTO() {
+        List<PagoComprobanteDTO> payments = new ArrayList<PagoComprobanteDTO>();
+        agregarPagoDTO(payments, "Efectivo", tfReciboEfe);
+        agregarPagoDTO(payments, "Cheque", tfReciboCheque);
+        Integer seller = Datos.Macros.getID_PERSONA();
+        if (seller == null) throw new IllegalStateException("No hay un vendedor identificado");
+        int client = tfPersonaR.getText().trim().isEmpty() ? 1 : id_clienteR;
+        LocalDate date = dateFechaR.getDate().toInstant()
+                .atZone(ZoneId.systemDefault()).toLocalDate();
+        return new ReciboGeneralDTO(maxRecibo, date, leerTotal(tfTotalR), client,
+                seller.intValue(), taConceptoR.getText(), payments);
     }
     
     //Eliminar     
@@ -2008,7 +2127,7 @@ public class Facturacion extends javax.swing.JFrame {
     
     public void cargarContrato(int id){
         
-        ABMContratoA.ajustarImporteAlquiler(this, id);
+        if (!ABMContratoA.ajustarImporteAlquiler(this, id)) return;
         
         ResultSet rs = SqlMetodo.runQuery("SELECT tipo_inmueble, direccion_inmueble, id_inquilino_contratoalquiler, piso_departamento, dpto_departamento  \n"
                     + " FROM inmobiliaria.contratoalquiler "

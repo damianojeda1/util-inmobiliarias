@@ -1041,3 +1041,13 @@ VALUES ( 268, 49);
   Detail: Ya existe la llave (id_garante_garantea, id_contrato_garantea)=(268, 49).
 Fin sesión Mon Nov 30 15:41:10 ART 2026
 
+Inicio sesión Mon Nov 30 19:00:08 ART 2026
+Fin sesión Mon Nov 30 19:02:28 ART 2026
+
+Inicio sesión Tue Dec 01 15:15:29 ART 2026
+Fin sesión Tue Dec 01 15:22:34 ART 2026
+
+Inicio sesión Tue Dec 01 15:23:29 ART 2026
+Fin sesión Tue Dec 01 15:24:03 ART 2026
+
+Inicio sesión Wed Dec 02 10:44:57 ART 2026

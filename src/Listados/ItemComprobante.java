@@ -6,11 +6,12 @@
 
 package Listados;
 
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import inmobiliaria.facturacion.dao.jdbc.JdbcItemComprobanteDAO;
+import inmobiliaria.facturacion.dto.ItemComprobanteDTO;
+import inmobiliaria.facturacion.service.FacturacionException;
+import inmobiliaria.facturacion.service.ItemComprobanteService;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
 import javax.swing.ImageIcon;
 import javax.swing.table.DefaultTableModel;
 
@@ -19,6 +20,10 @@ import javax.swing.table.DefaultTableModel;
  * @author Martin
  */
 public class ItemComprobante extends javax.swing.JFrame {
+
+    private final ItemComprobanteService itemService = new ItemComprobanteService(
+            new JdbcItemComprobanteDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
 
     /**
      * Creates new form ItemComprobante
@@ -32,21 +37,19 @@ public class ItemComprobante extends javax.swing.JFrame {
         listar(id);
         setVisible(true);
     }
-    private void listar( Integer id){
-        String sql= "Select fecha_item, descripcion_item, monto_item from inmobiliaria.item where id_comprobantealquiler_item ="+id;
-        ResultSet rs = SqlMetodo.runQuery(sql);
+    private void listar(Integer id){
         int i=0;
         DefaultTableModel modelo= (DefaultTableModel)tblItem.getModel();
         try {
-            while(rs.next()){
+            for (ItemComprobanteDTO item : itemService.listar(id)) {
                 modelo.setNumRows(i+1);
                 tblItem.setModel(modelo);
-                tblItem.setValueAt(rs.getObject("fecha_item"), i, 0);
-                tblItem.setValueAt(rs.getObject("descripcion_item"), i, 1);
-                tblItem.setValueAt(rs.getObject("monto_item"), i, 2);
+                tblItem.setValueAt(item.getFecha(), i, 0);
+                tblItem.setValueAt(item.getDescripcion(), i, 1);
+                tblItem.setValueAt(item.getMonto(), i, 2);
                 i++;
             }
-        } catch (SQLException ex) {
+        } catch (FacturacionException ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 50 en listar de la ItemComprobante: "+ex.toString());
         }
         

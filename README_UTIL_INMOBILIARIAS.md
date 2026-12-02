@@ -623,3 +623,1691 @@ Fuentes: código completo pegado por el usuario de `LogicaFactura`, `Objetos.Com
 Se propusieron dos variantes de paquetes: módulos con subpaquetes DAO/DTO/Service (sección 6) y una raíz nueva `inmobiliaria` con dominios `infraestructura`, `contrato`, `reajuste`, `inmueble`, `persona`, `facturacion`, `servicio`, `contabilidad`, `ui`. Se recomienda la segunda para aislar código nuevo del legado, pero todavía no fue confirmada ni implementada. En ambas se mantiene Swing y no se crea una API.
 
 Estado: diagnóstico ampliado; ningún cambio de código ni de base ejecutado. Pendientes DDL real, versión Java/driver, pruebas y reglas contables de casos excepcionales.
+
+## 16. Implementación progresiva iniciada
+
+### 16.1 Inventario y línea base confirmados
+
+Revisión del repositorio local del 30/11/2026:
+
+- Proyecto Ant de NetBeans, `javac.source=1.8` y `javac.target=1.8`.
+- 66 clases Java legacy y 45 formularios `.form` antes de esta etapa.
+- Driver incluido `postgresql-9.4-1201.jdbc4.jar`; debe actualizarse en una etapa separada y con pruebas de compatibilidad.
+- 46 clases acceden directa o indirectamente a `SqlMetodo`, `Conexion`, `Statement` o `PreparedStatement`; se contaron aproximadamente 210 puntos de acceso SQL. La migración debe ser incremental.
+- El árbol real también contiene ABM de personas/usuarios, búsquedas por subtipo, configuración, caja, reportes y scripts de inicialización que no estaban completos en el inventario inicial.
+- `test/` no contenía pruebas. Se agregó una primera prueba aislada, sin conexión a base.
+- La compilación confiable requiere ejecutar Ant con el JDK 8 instalado. Con el JDK 21 usado inicialmente por NetBeans 19 apareció un error interno al cerrar `edisoncorSX.jar`; no es un error del código fuente.
+
+Comando de compilación verificado en este equipo:
+
+```powershell
+$env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_202'
+& 'C:\Program Files\NetBeans-19\netbeans\extide\ant\bin\ant.bat' clean compile
+```
+
+No se abrió ninguna conexión ni se ejecutó modificación alguna sobre bases de datos durante esta etapa. `Create_Schema.sql` se usó únicamente para contrastar nombres que ya utiliza el código legacy; sigue sin considerarse el DDL real instalado.
+
+### 16.2 Plan de implementación por etapas
+
+| Etapa | Alcance | Criterio para continuar |
+|---|---|---|
+| 0. Línea base | Inventario, compilación reproducible, mapa de SQL y riesgos | Compilación limpia y cambios preexistentes identificados |
+| 1. Infraestructura y alta de alquiler | Proveedor de conexión compatible, transacciones, DTO, DAO y Service; alta atómica | Pruebas unitarias, compilación y prueba de integración en una copia de PostgreSQL |
+| 2. Lectura e identidad de contrato | Consultar por PK y por número con métodos distintos; migrar carga del formulario/listados | Caso con `id != nro` probado y formularios `.form` intactos |
+| 3. Edición segura | Actualización parametrizada, relaciones reconciliadas en transacción, análisis de impacto | Casos vigente/rescindido/finalizado y cancelación sin cambios parciales |
+| 4. Reajustes | Service de cálculo con `BigDecimal`/`LocalDate`, propuesta previa y confirmación atómica | Fechas únicas, cancelación total y casos sucesivos aprobados |
+| 5. Facturación y deuda | Emisión atómica, período esperado, saldo, recibos y liquidaciones | Reconciliación contable y concurrencia probadas con datos anonimizados |
+| 6. Anulaciones e histórico | Reversión trazable y datos inmutables para reimpresión | Totales antes/después conciliados; ningún borrado histórico |
+| 7. Resto de módulos | Inmuebles, personas, caja, reportes y búsquedas | Migración por caso de uso con compilación y pruebas en cada incremento |
+
+No se avanzará a las etapas contables 4–6 sin DDL real, copia de prueba y reglas confirmadas para saldo, pagos parciales, reaperturas y documentos ya liquidados.
+
+### 16.3 Etapa 1 implementada: núcleo de persistencia y alta
+
+Se adoptó la raíz nueva `inmobiliaria` para aislar el código moderno del legacy:
+
+```text
+src/inmobiliaria/
+├── infraestructura/jdbc/
+│   ├── ConnectionProvider.java
+│   ├── LegacyConnectionProvider.java
+│   ├── JdbcTransactionManager.java
+│   └── TransactionalWork.java
+└── contrato/
+    ├── dto/ContratoAlquilerGuardarDTO.java
+    ├── dao/ContratoAlquilerDAO.java
+    ├── dao/JdbcContratoAlquilerDAO.java
+    └── service/
+        ├── ContratoAlquilerService.java
+        └── ContratoAlquilerException.java
+```
+
+Cambios aplicados:
+
+- `ContratoAlquilerGuardarDTO` usa `BigDecimal` para importes y `LocalDate` para fechas; sus listas son copias inmutables.
+- `JdbcContratoAlquilerDAO` usa `PreparedStatement` para todos los valores y `INSERT ... RETURNING id_contratoalquiler`; ya no obtiene el ID mediante `MAX`.
+- El alta del contrato, estado del inmueble, garantes, inquilinos adicionales e importe histórico inicial se ejecutan en una sola transacción. Cualquier error provoca rollback y no se muestra éxito.
+- Se serializa brevemente la asignación/validación del número durante el alta porque el DDL de referencia no demuestra una restricción única para `nro_contratoalquiler`. Esto no sustituye la verificación del esquema real.
+- `ABMContratoA` construye el DTO y delega únicamente el camino de alta al Service. No se tocó `initComponents()` ni `ABMContratoA.form`.
+- La edición legacy aún no se migró: sigue teniendo el riesgo conocido de confundir número comercial con PK y de escribir relaciones fuera de una transacción. No debe considerarse resuelta.
+- El cálculo interactivo de reajustes posterior al alta sigue temporalmente en el flujo legacy. El registro inicial ya queda incluido en la transacción; la generación de reajustes vencidos será migrada en la etapa 4, después de acordar su comportamiento al cancelar.
+
+### 16.4 Pruebas ejecutadas
+
+`ContratoAlquilerServiceTest` cubre, sin usar una base:
+
+- orden completo de alta y commit;
+- rollback ante un fallo simulado al insertar el historial inicial;
+- rechazo de importes negativos antes de abrir una transacción;
+- copia defensiva e inmutabilidad de las listas del DTO.
+
+Resultados:
+
+```text
+clean compile: BUILD SUCCESSFUL (75 clases Java)
+compile-test: BUILD SUCCESSFUL
+ContratoAlquilerServiceTest: OK
+```
+
+Pendiente antes de habilitar esta ruta en un entorno real: prueba de integración contra una copia anonimizada de PostgreSQL y contraste de columnas/restricciones mediante el diagnóstico de la sección 10. No se ejecutarán estas pruebas contra producción.
+
+### 16.5 Diagnóstico del esquema instalado y separación de identidad
+
+Se ejecutó `DiagnosticoEsquemaSoloLectura` contra la instancia configurada en `ip.txt`. El diagnóstico fuerza conexión JDBC de solo lectura y `SET TRANSACTION READ ONLY`; finaliza con rollback. La contraseña no se guardó en código, configuración ni documentación.
+
+Resultados estructurales:
+
+- PostgreSQL 9.5.25, versión fuera de soporte y que debe considerarse un riesgo operativo; su actualización queda fuera de esta etapa.
+- 103 contratos de alquiler: 77 vigentes, 13 rescindidos y 13 finalizados.
+- 202 filas en `importealquiler` y 2.738 comprobantes de alquiler. Por volumen e historia, la instancia se trata como producción y no se hicieron pruebas de escritura.
+- No hay triggers de usuario en el esquema `inmobiliaria`.
+- `nro_contratoalquiler` no tiene restricción ni índice único. Actualmente no existen números duplicados, pero la aplicación debe validar concurrencia y una futura migración deberá agregar la restricción solo después de auditar todas las instalaciones.
+- En los 103 contratos actuales, `id_contratoalquiler = nro_contratoalquiler`. Esto explica por qué la confusión legacy permaneció oculta, pero no vuelve equivalentes ambos campos.
+- `saldo_contratoalquiler` es `double precision` en la instalación, mientras el resto de los principales importes es `numeric`. No se modificó el tipo.
+- La estructura efectiva de contratos, garantes, adicionales e importes es compatible con el DAO de alta implementado. Esto no autoriza todavía escrituras sin una copia de prueba.
+
+Se agregó `ContratoAlquilerIdentidadDTO` y consultas DAO parametrizadas distintas para PK y número comercial. Los puntos de entrada ahora son explícitos:
+
+- `ListaContratos` abre mediante `editarPorNumero(...)` porque muestra el número comercial.
+- `ABMInmuebles` abre mediante `editarPorId(...)` porque `tieneContrato()` devuelve la PK.
+- `editar(int)` se conserva como adaptador legacy y mantiene su significado histórico de número comercial.
+- Una vez resuelta la identidad, `ABMContratoA` conserva la PK interna y sus actualizaciones/relaciones usan `id_contratoalquiler`. El número visible se mantiene separado.
+
+La prueba unitaria incluye un caso artificial `id=77`, `nro=900`, inexistente hoy en los datos reales, para impedir que la igualdad accidental vuelva a introducir el defecto. Compilación verificada: 76 clases de producción, dos clases de prueba y `ContratoAlquilerServiceTest: OK`.
+
+### 16.6 Copia local y pruebas de integración de escritura
+
+Con autorización del usuario se creó `inmobiliaria_pruebas` en el mismo servidor local mediante `pg_dump`/`pg_restore` 9.5. La base histórica `inmobiliaria` se usó como origen de un dump consistente y no recibió escrituras. No se guardaron credenciales en el repositorio.
+
+`ContratoAlquilerIntegrationTest` incorpora una defensa obligatoria: rechaza ejecutarse si `current_database()` no termina en `_pruebas`. La prueba:
+
+1. selecciona un inmueble sin contrato vigente y tres personas existentes;
+2. conserva el estado original del inmueble;
+3. crea un contrato artificial mediante el Service real;
+4. verifica cabecera, garante, inquilino adicional e importe inicial;
+5. elimina exclusivamente los datos artificiales y restaura el inmueble;
+6. repite el alta con una FK inválida en el último detalle;
+7. verifica que el rollback haya eliminado la cabecera y relaciones y restaurado implícitamente el estado del inmueble.
+
+Resultado:
+
+```text
+ContratoAlquilerIntegrationTest: OK
+base histórica: 103 contratos, 0 contratos artificiales
+base de prueba: 103 contratos, 0 contratos artificiales después de la limpieza
+```
+
+La base `inmobiliaria_pruebas` queda disponible para las próximas etapas. Debe recrearse desde un nuevo dump antes de pruebas que cambien reglas contables o necesiten una línea base exacta.
+
+### 16.7 Edición transaccional conservadora
+
+La edición de contratos de alquiler fue migrada a `ContratoAlquilerService.actualizar` y `JdbcContratoAlquilerDAO`.
+
+Cambios de seguridad:
+
+- La fila del contrato se bloquea con `SELECT ... FOR UPDATE` durante el caso de uso.
+- Todos los valores de la actualización usan `PreparedStatement` y los importes continúan como `BigDecimal`.
+- La cabecera, garantes y estado del inmueble se actualizan dentro de una única transacción.
+- Los garantes se reemplazan como conjunto al guardar. Quitar una fila en Swing ya no ejecuta un `DELETE` inmediato; cancelar o cerrar la ventana deja la BD intacta.
+- Se persiste el depósito, que el `UPDATE` legacy omitía.
+- La actualización usa siempre `id_contratoalquiler`, no el número comercial.
+- Al reabrir como Vigente se rechaza la operación si el inmueble tiene otro contrato vigente.
+- Para conservar compatibilidad, un contrato Vigente deja el inmueble en `Vigente`; un contrato Rescindido o Finalizado lo deja en `Alquiler`. La separación completa entre modalidad comercial y ocupación sigue pendiente.
+- No se actualiza automáticamente `montoactual`, `proximocobro` ni el historial al cambiar parámetros futuros de reajuste.
+
+Protección histórica:
+
+- Se incorporaron `ContratoAlquilerActualizarDTO`, `ContratoAlquilerPersistidoDTO` e `ImpactoEdicionContratoDTO`.
+- Antes de guardar se cuentan filas de `importealquiler` y `comprobantealquiler`.
+- Si existe historia contable, cambiar la fecha inicial o el monto inicial se rechaza con rollback.
+- Se eliminó el comportamiento que borraba todo `importealquiler` cuando cambiaba la fecha inicial.
+- El botón legacy **Definir** quedó deshabilitado durante edición porque todavía borra/regenera historial y será sustituido por el Service de reajustes en una etapa propia.
+- Titular, inquilinos adicionales e inmueble permanecen bloqueados durante esta etapa; cambiarlos requiere preservar la identidad histórica de comprobantes y analizar conflictos de ocupación.
+
+El formulario `.form` no fue modificado. La habilitación de controles se realiza fuera de `initComponents()` mediante `editableEdicion()`.
+
+Pruebas agregadas:
+
+- orden y commit de la actualización transaccional;
+- rollback y ausencia de `UPDATE` ante cambio de fecha con historia;
+- edición real de observación, condiciones y garantes en `inmobiliaria_pruebas`;
+- conservación de la fila histórica de importe;
+- rechazo real de cambio de fecha inicial y verificación de la fecha original;
+- limpieza del contrato artificial y restauración del inmueble.
+
+Resultado: `ContratoAlquilerServiceTest: OK`, `ContratoAlquilerIntegrationTest: OK` y compilación limpia de 79 clases de producción.
+
+### 16.8 Etapa 4: reajustes de alquiler transaccionales
+
+Se sustituyó el cuerpo legacy de `ABMContratoA.ajustarImporteAlquiler` por una capa separada en `inmobiliaria.reajuste`:
+
+- DTO inmutables para estado, propuesta y reajuste confirmado, con `BigDecimal` y `LocalDate`.
+- `JdbcReajusteAlquilerDAO`, cuyas lecturas e inserciones usan `PreparedStatement`.
+- `ReajusteAlquilerService`, que separa el cálculo sin escritura de la aplicación transaccional.
+- bloqueo de la cabecera con `SELECT ... FOR UPDATE` y nueva validación de las fechas antes de escribir, para detectar cambios concurrentes mientras el usuario confirma.
+
+El cálculo parte de la última fila histórica, usa su `proximoajuste` como fecha efectiva siguiente y limita la serie por la menor fecha entre próximo cobro y fin del contrato. Cada sugerencia aplica el porcentaje con escala de dos decimales y `RoundingMode.HALF_UP`. Se fijó además un límite defensivo de 600 reajustes por operación para impedir ciclos anómalos ante datos corruptos.
+
+Comportamiento de interfaz:
+
+- Los diálogos se muestran antes de abrir la transacción de escritura.
+- Si el usuario cierra o cancela cualquiera, no se inserta ninguna fila. Facturación tampoco continúa con un importe desactualizado.
+- Un importe modificado por el usuario se usa como base de la sugerencia siguiente.
+- Solo después de confirmar la serie completa se insertan todas las filas y se actualizan `montoactual_contratoalquiler` y `proximoajuste_contratoalquiler` en un único commit.
+- La fecha guardada es la fecha efectiva de cada reajuste; se corrigió el defecto legacy que repetía la fecha inicial del contrato.
+- No se actualizan ni eliminan filas históricas. El controlador antiguo del botón **Definir** ya no ejecuta `DELETE`; delega al mismo Service.
+- Para compatibilidad con contratos antiguos sin ninguna fila de importe, el Service puede agregar el importe inicial faltante, pero nunca reconstruye automáticamente una historia existente.
+
+La auditoría de solo lectura de la base histórica encontró datos preexistentes que no se corrigieron automáticamente:
+
+- 62 grupos contrato/fecha duplicados, consistentes con el defecto legacy de repetir la fecha inicial;
+- 22 filas con importe no positivo; 10 contratos tienen esa condición en su última fila y 8 de ellos están Vigentes;
+- ninguna fila con `proximoajuste <= fecha` y ningún contrato sin historial;
+- 62 cabeceras no coinciden con el último importe/próxima fecha histórica; 49 corresponden a contratos Vigentes.
+
+Los contratos cuyo último importe no sea positivo se rechazan de forma explícita en vez de generar nuevos importes desde una base inválida. La conciliación de esas anomalías requiere una operación contable separada, respaldada y aprobada; esta etapa no modificó la base histórica.
+
+Pruebas ejecutadas:
+
+- `ReajusteAlquilerServiceTest`: fechas efectivas, redondeo decimal, commit de serie, rollback total ante fallo intermedio y alta del historial inicial faltante.
+- `ContratoAlquilerIntegrationTest` en `inmobiliaria_pruebas`: alta artificial, dos reajustes confirmados, tres filas históricas preservadas, monto actual y fecha efectiva final verificados, más limpieza posterior.
+- `ContratoAlquilerServiceTest`: regresión de alta y edición.
+
+Resultado: compilación con JDK 8 de 86 clases de producción y 4 clases de prueba; pruebas unitarias e integración JDBC en la base terminada en `_pruebas`: **OK**. No se modificó ningún archivo `.form` y no se ejecutó ninguna escritura sobre `inmobiliaria`.
+
+### 16.9 Etapa 5.1: emisión atómica de recibos de alquiler
+
+Se auditó primero el flujo completo de `LogicaFactura.guardarFactura`. El camino legacy ejecutaba por separado la cabecera, pagos, ítems, servicios y tres actualizaciones de contrato/inmueble; obtenía la identidad con `MAX(id_comprobantealquiler)` y avanzaba el período aunque una operación anterior pudiera haber fallado.
+
+La primera migración de Facturación se limitó deliberadamente a **Recibo de Alquiler**. `Liquidacion`, `Recibo X` y anulaciones conservan temporalmente su implementación anterior hasta analizar sus relaciones y efectos por separado.
+
+Nueva estructura `inmobiliaria.facturacion`:
+
+- DTO inmutables `ReciboAlquilerDTO`, `ItemComprobanteDTO`, `PagoComprobanteDTO` y `ServicioComprobanteDTO`.
+- `ReciboAlquilerDAO` y `JdbcReciboAlquilerDAO` con `PreparedStatement` e `INSERT ... RETURNING id_comprobantealquiler`.
+- `ReciboAlquilerService`, que valida y escribe el comprobante completo dentro de una única transacción.
+- `Facturacion` construye los DTO directamente desde el formulario usando `BigDecimal` y `LocalDate`; el objeto legacy `Comprobante` solo recibe el ID final para mantener compatible la impresión existente.
+
+Reglas preservadas:
+
+- `Bonificacion saldo anterior` sigue ajustando `saldo_contratoalquiler` por el monto del ítem.
+- Un comprobante total negativo conserva la regla legacy de establecer el saldo por su valor absoluto y puede emitirse sin pagos.
+- Después de emitir se avanza exactamente un mes `proximocobro_contratoalquiler`.
+- Si el nuevo período supera el fin, se conservan los estados legacy `Finalizado` para contrato e inmueble.
+- Se siguen creando los tres estados de servicios MUNICIPAL, EMOS y EXPENSAS por recibo.
+
+Seguridad agregada:
+
+- La tabla de comprobantes se bloquea brevemente durante la asignación/validación del número y se conserva además la restricción única real `(tipo, nro)`.
+- La fila del contrato se bloquea con `FOR UPDATE` antes de escribir.
+- Cabecera, ítems, pagos, servicios, saldo, período y estados confirman juntos o hacen rollback juntos.
+- Antes de abrir la transacción se exige que la suma de ítems coincida con el total y que la suma de pagos coincida con el total positivo.
+- Se rechazan pagos/servicios repetidos, importes de pago no positivos, estados de servicio inválidos y textos que exceden las columnas instaladas.
+- Ante conflicto de numeración la interfaz recalcula el próximo número y no imprime ni limpia el formulario como si hubiera tenido éxito.
+
+Auditoría de solo lectura de `inmobiliaria`:
+
+- 1.262 recibos de alquiler Aprobados y 102 Anulados.
+- 1.223 liquidaciones Aprobadas y 151 Anuladas.
+- Los 1.262 recibos aprobados con total positivo concilian su suma de pagos con el total.
+- Cuatro comprobantes históricos no concilian total contra suma de ítems; no se modificaron.
+- Existe un comprobante histórico sin ítems; no se modificó.
+- Todos los recibos de alquiler tienen tres filas de servicios.
+- Los 103 contratos tienen actualmente saldo cero.
+- El esquema instalado confirma PK, FK con cascada para detalles, unicidad de pagos por comprobante/fecha/tipo y unicidad de comprobante por tipo/número.
+
+Pruebas:
+
+- `ReciboAlquilerServiceTest`: orden completo y commit, rollback ante fallo en un servicio, rechazo previo de ítems desbalanceados y rechazo previo de pagos que no cubren el total.
+- `ContratoAlquilerIntegrationTest`: emisión real en `inmobiliaria_pruebas`, verificación de cabecera, dos ítems, pago, tres servicios y avance mensual; luego provoca una FK inválida en el último servicio y comprueba ausencia de cabecera y conservación del período.
+- La limpieza elimina únicamente el comprobante y contrato artificiales y restaura el inmueble utilizado.
+
+Resultado: 94 clases de producción y 5 clases de prueba. Compilación JDK 8, pruebas unitarias e integración: **OK**. Ningún `.form` fue modificado y la base original solo se consultó con `BEGIN READ ONLY`/`ROLLBACK`.
+
+### 16.10 Etapa 5.2: liquidaciones asociadas de forma atómica
+
+La emisión de `Liquidacion` se migró a `LiquidacionDTO`, `LiquidacionDAO`, `JdbcLiquidacionDAO` y `LiquidacionService`. La interfaz construye ítems y pagos con `BigDecimal` y fechas `LocalDate`; la impresión legacy continúa recibiendo únicamente el ID persistido.
+
+La nueva transacción:
+
+1. serializa la validación del número de liquidación y conserva la restricción única `(tipo, nro)`;
+2. bloquea con `FOR UPDATE` el recibo de alquiler que actúa como origen;
+3. exige que esté Aprobado, pertenezca al mismo contrato y tenga `id_comprobante_liquidacion=0`;
+4. inserta la cabecera mediante `INSERT ... RETURNING`;
+5. asocia el recibo de origen con una actualización condicionada;
+6. inserta todos los ítems y pagos;
+7. confirma todo junto o revierte cabecera, asociación y detalles.
+
+Se valida antes de abrir la transacción que el total monetario, redondeado a dos decimales como las columnas `numeric(20,2)`, coincida con la suma de ítems y con los pagos positivos. También se controlan textos, pagos repetidos e importes inválidos. Los cálculos de comisión existentes en el formulario no fueron reinterpretados; esta etapa solo protege su persistencia.
+
+Auditoría de solo lectura previa:
+
+- 1.241 recibos históricos están asociados a una liquidación existente.
+- No hay asociaciones hacia otro tipo de comprobante, contratos distintos ni liquidaciones con múltiples recibos de origen.
+- Hay 12 recibos Aprobados vinculados a liquidaciones Anuladas.
+- Hay 133 liquidaciones sin un recibo que actualmente las referencie, principalmente por el flujo histórico de anulación/desasociación.
+- Estas inconsistencias históricas no se corrigieron automáticamente; serán entrada obligatoria para la etapa de anulaciones trazables.
+
+Pruebas agregadas:
+
+- `LiquidacionServiceTest`: orden de escritura y commit, origen no disponible sin cabecera, rollback de asociación/cabecera ante fallo de detalle y validación previa de totales.
+- Integración en `inmobiliaria_pruebas`: emisión y asociación reales, verificación de dos ítems y un pago, segundo intento rechazado sin liquidación huérfana y limpieza posterior.
+
+Resultado: 98 clases de producción y 6 clases de prueba. Emisión de Recibo de Alquiler y Liquidación ya no utiliza el camino `LogicaFactura` desde la interfaz; los métodos legacy se mantienen temporalmente para compatibilidad binaria. `Recibo X` y anulaciones continúan pendientes. Ningún `.form` ni dato de la base original fue modificado.
+
+### 16.11 Etapa 5.3: emisión atómica de Recibo X
+
+La tercera ruta de emisión de `Facturacion` fue migrada a `ReciboGeneralDTO`, `ReciboGeneralDAO`, `JdbcReciboGeneralDAO` y `ReciboGeneralService`.
+
+Cambios:
+
+- Cabecera y todos los pagos se insertan en una única transacción.
+- La identidad se obtiene mediante `INSERT ... RETURNING id_comprobante`.
+- La asignación del número se serializa brevemente y continúa protegida por la unicidad real `(tipo_comprobante,nro_comprobante)`.
+- Importes y pagos usan `BigDecimal`; la fecha usa `LocalDate`.
+- La suma de pagos debe coincidir con el total monetario positivo a dos decimales.
+- Se rechazan concepto vacío, textos fuera de longitud, pagos repetidos y montos no positivos.
+- La interfaz recalcula la numeración si la emisión falla y solo imprime después del commit.
+- Cuando no se informa un cliente se conserva la convención legacy `id_cliente_comprobante=1`. Si se escribe un nombre, continúa siendo obligatoria la identificación inequívoca de la persona.
+
+Auditoría de solo lectura:
+
+- 632 Recibos X Aprobados y 6 Anulados.
+- Todos los aprobados concilian total contra suma de pagos.
+- No existen Recibos X sin pagos ni con importe no positivo.
+- Tres comprobantes históricos usan la persona ID 1 como cliente genérico.
+- El esquema instalado confirma PK, FK de cliente/vendedor, cascada de pagos, unicidad de número por tipo y unicidad de pago por comprobante/fecha/tipo.
+
+Pruebas:
+
+- `ReciboGeneralServiceTest`: commit de cabecera y dos pagos, rollback ante fallo de pago y rechazo previo de pagos desbalanceados.
+- Integración en `inmobiliaria_pruebas`: inserción real de cabecera y dos pagos, fallo deliberado de FK de cliente con rollback y eliminación posterior del comprobante artificial.
+
+Resultado: 102 clases de producción y 7 clases de prueba. Las tres rutas de emisión visibles (`Recibo de Alquiler`, `Liquidacion` y `Recibo X`) ya delegan a servicios transaccionales. `LogicaFactura` se conserva por compatibilidad, pero `Facturacion` ya no lo utiliza para emitir. La próxima etapa contable es la anulación trazable, que requiere considerar las 12 asociaciones históricas inconsistentes antes de cambiar comportamiento.
+
+### 16.12 Etapa 6.1: anulaciones atómicas y no destructivas
+
+Se auditaron los dos puntos de entrada existentes: `CuentaCorriente` y `MisComprobantes`. Ambos ejecutaban actualizaciones SQL concatenadas directamente desde Swing. En Recibo de Alquiler, el cambio de estado y el retroceso del próximo cobro eran operaciones independientes; en Liquidación también eran independientes la anulación y la desvinculación del recibo de origen.
+
+Se incorporaron `AnulacionComprobanteDAO`, `JdbcAnulacionComprobanteDAO` y `AnulacionComprobanteService`. Las pantallas conservan sus formularios y confirmaciones, pero ahora delegan las escrituras al Service. Todas las consultas y actualizaciones nuevas usan `PreparedStatement`.
+
+Reglas aplicadas:
+
+- Ningún comprobante ni detalle contable se elimina; la anulación conserva la cabecera histórica y cambia su estado a `Anulado`.
+- Cada comprobante se bloquea con `SELECT ... FOR UPDATE` y debe seguir Aprobado al comenzar la operación.
+- Un Recibo de Alquiler solo puede anularse si es el último recibo aprobado del contrato y no conserva vínculo con una liquidación. En el mismo commit se anula y se retrocede un mes el próximo cobro usando la PK real del contrato.
+- Una Liquidación se anula y su único recibo de origen se desvincula en la misma transacción. Si aparecen múltiples recibos vinculados, la operación se rechaza para no resolver automáticamente una ambigüedad contable.
+- Un Recibo X se anula mediante la misma capa transaccional y con control de tipo y estado.
+- Reintentos, IDs de otro tipo y comprobantes ya anulados se rechazan sin cambios parciales.
+- Las 12 asociaciones históricas de recibos Aprobados con liquidaciones Anuladas no se repararon ni desvincularon automáticamente. Si uno de esos recibos intenta anularse, el vínculo provoca un rechazo explícito y exige conciliación contable separada.
+
+Esta etapa aporta atomicidad y trazabilidad por preservación del comprobante, pero el esquema instalado no posee columnas de fecha, usuario o motivo de anulación. No se agregaron columnas basándose en `Create Schema.sql`, ni se inventó un motivo desde la interfaz. La auditoría completa de actor/motivo queda para una migración de esquema versionada y revisada por negocio.
+
+Pruebas:
+
+- `AnulacionComprobanteServiceTest`: orden transaccional de las tres anulaciones, commit correcto y rollback ante recibo vinculado o liquidación con relaciones ambiguas.
+- Regresión completa de las cinco suites de Service anteriores: **OK**.
+- `ContratoAlquilerIntegrationTest` en `inmobiliaria_pruebas`: emite recibo, emite y vincula liquidación, anula liquidación, verifica estado y desvinculación, anula recibo y verifica estado y retroceso del período. También emite y anula un Recibo X.
+
+Resultado: 105 clases de producción y 8 clases de prueba. Compilación JDK 8 y todas las pruebas: **OK**. No se modificó ningún `.form`, no se borró historia contable y no se ejecutó ninguna escritura sobre la base original `inmobiliaria`.
+
+### 16.13 Etapa 7.1: aportes y egresos manuales de caja
+
+Se auditaron `AltaAporte`, `AltaEgreso` y las acciones de teclado de la Caja Diaria. Las altas concatenaban textos e importes dentro de un `INSERT`, validaban dinero mediante `Float` y dependían de la fecha por defecto de PostgreSQL. Las acciones llamadas “eliminar” ejecutaban un `DELETE` físico sobre `movimiento`, perdiendo la historia contable.
+
+La inspección de solo lectura del esquema instalado confirmó que `inmobiliaria.movimiento` posee únicamente ID, descripción, tipo, responsable, monto, fecha y usuario. No existen estado, motivo, usuario anulador ni vínculo explícito de reversión. La tabla original contenía 0 movimientos al momento de la auditoría. No se utilizó `Create_Schema.sql` como autoridad ni se modificó el esquema.
+
+Se agregó el módulo `inmobiliaria.contabilidad`:
+
+- `MovimientoCajaDTO`, con importe `BigDecimal` y fecha `LocalDate`.
+- `MovimientoCajaDAO` y `JdbcMovimientoCajaDAO`, con `PreparedStatement`, `INSERT ... RETURNING` y bloqueo `FOR UPDATE`.
+- `MovimientoCajaService`, que valida textos, usuario, fecha, rango monetario y normaliza importes a dos decimales.
+- `AltaAporte` y `AltaEgreso` delegan el alta al Service; ya no construyen SQL ni convierten dinero con `Float`.
+
+Para respetar la prohibición de eliminar información contable, la anulación se implementó sin DDL mediante un **contramovimiento compensatorio**:
+
+- conserva intacto el movimiento original;
+- inserta otro movimiento por el mismo importe y fecha contable, con tipo opuesto;
+- su descripción referencia el ID original (`Anulacion movimiento #...`);
+- el usuario de la operación queda en `id_usuario_movimiento` del contramovimiento;
+- bloquea el original y rechaza doble anulación, anulación de otro contramovimiento, tipos desconocidos y datos históricos inválidos;
+- el aporte/egreso original y su compensación producen neto cero en la misma Caja Diaria.
+
+Las teclas de eliminación de `PantallaPrincipal` ahora informan que se preservará el original y llaman al Service. Los pagos y liquidaciones mostrados en caja tienen ID manual cero y no ingresan en este flujo.
+
+Pruebas:
+
+- `MovimientoCajaServiceTest`: alta decimal con fecha explícita, redondeo, contramovimiento de egreso, preservación de fecha/monto, rollback de doble anulación y validación antes de abrir conexión.
+- Regresión de las seis suites de Service anteriores: **OK**.
+- `MovimientoCajaIntegrationTest` en `inmobiliaria_pruebas`: crea aporte y contramovimiento reales, verifica dos registros preservados, neto cero, misma fecha y rechazo de un segundo intento; después elimina únicamente los datos artificiales de prueba.
+
+Resultado: 110 clases de producción y 10 clases de prueba. Compilación JDK 8 y pruebas unitarias/JDBC: **OK**. No se modificó ningún `.form`, no se borró información contable de la aplicación y la base original se consultó exclusivamente dentro de `BEGIN READ ONLY`/`ROLLBACK`.
+
+### 16.14 Etapa 7.2: consulta y conciliación de Caja Diaria
+
+Se extrajo de `PantallaPrincipal.llenarTablasCaja()` el `UNION ALL` que combinaba movimientos manuales, pagos de Recibo X, pagos de alquiler y pagos de liquidaciones. También se extrajo la consulta separada de ítems de administración. La interfaz ya no concatena fechas dentro de SQL ni recorre `ResultSet` para calcular totales.
+
+Nueva estructura dentro de `inmobiliaria.contabilidad`:
+
+- `LineaCajaDTO`, `LineaAdministracionDTO` y `ResumenCajaDTO` como modelos inmutables de lectura.
+- `CajaDiariaDAO` y `JdbcCajaDiariaDAO`, con fechas `LocalDate`, parámetros `PreparedStatement` e importes `BigDecimal`.
+- `CajaDiariaService`, que consulta ambas fuentes dentro de una misma transacción de lectura lógica, clasifica líneas y calcula ingresos, egresos, caja neta y administración.
+- `PantallaPrincipal` se limita a convertir la fecha seleccionada, presentar los DTO y formatear los totales.
+
+Se conservaron deliberadamente las reglas contables existentes:
+
+- Los movimientos manuales se clasifican por `tipo_movimiento`; los contramovimientos de la etapa anterior compensan en la misma fecha.
+- Recibo X y Recibo de Alquiler Aprobados se consideran ingresos según la fecha del pago.
+- Liquidaciones Aprobadas se consideran egresos según la fecha del pago.
+- Comprobantes Anulados quedan excluidos.
+- El panel Administración continúa usando la fecha de la liquidación, no la fecha de pago, y solo el ítem cuya descripción coincide exactamente con `Administración`.
+- El monto de Administración conserva el signo visual legacy: se muestra y totaliza como el opuesto de `monto_item`.
+
+No se agregó ordenamiento contable nuevo ni se reinterpretaron pagos múltiples: cada fila de pago continúa apareciendo como una línea independiente. Los importes ahora llegan a Swing como `BigDecimal`, eliminando las conversiones a `float` que podían perder precisión.
+
+Pruebas:
+
+- `CajaDiariaServiceTest`: clasificación, totales decimales, neto y total de administración; fecha obligatoria validada antes de abrir conexión.
+- `CajaDiariaIntegrationTest`: comparación de solo lectura entre el nuevo DAO y el cálculo legacy para la fecha histórica representativa `2023-12-01` en `inmobiliaria_pruebas`; cantidades y totales de ingresos, egresos y administración coinciden.
+- Regresión de las siete suites de Service anteriores: **OK**.
+
+Resultado: 117 clases de producción y 12 clases de prueba. Ningún `.form` fue modificado y esta etapa no ejecutó escrituras sobre ninguna base. La generación del archivo Excel sigue consumiendo las tablas Swing ya conciliadas, por lo que mantiene su formato actual.
+
+### 16.15 Etapa 7.3: lectura de Cuenta Corriente por contrato
+
+Se extrajeron de `Contabilidad.CuentaCorriente` las consultas de cabecera del contrato y de ítems de comprobantes. La pantalla ya no concatena el número comercial del contrato ni las fechas dentro de SQL, no recibe `ResultSet` y no convierte importes a `float`.
+
+Nueva estructura en `inmobiliaria.contabilidad`:
+
+- `CabeceraCuentaContratoDTO`, `MovimientoContratoDTO` y `CuentaContratoDTO`.
+- `CuentaContratoDAO` y `JdbcCuentaContratoDAO`, con `PreparedStatement`, `LocalDate` y `BigDecimal`.
+- `CuentaContratoService`, que valida número/rango y obtiene cabecera y movimientos dentro de una misma transacción lógica de lectura.
+- `CuentaCorriente` presenta los DTO y conserva el `Tripla` requerido por la anulación e impresión legacy.
+
+Reglas preservadas:
+
+- La identificación continúa usando `nro_contratoalquiler`, que la auditoría del esquema instalado confirmó único en los 103 contratos existentes, aunque no se asumió una restricción proveniente de `Create_Schema.sql`.
+- Solo se muestran comprobantes de alquiler con estado `Aprobado`.
+- Cada ítem sigue siendo una fila; un comprobante con varios ítems aparece varias veces.
+- La fecha mostrada sigue siendo `fecha_item`.
+- El filtro desde/hasta sigue comparando `fecha_comprobantealquiler`, con extremos incluidos.
+- La impresión continúa recibiendo la misma tabla Swing.
+
+Se agregó orden explícito por `fecha_comprobantealquiler`, `id_comprobantealquiler` e `id_item`. La consulta legacy no tenía `ORDER BY`, aunque el botón se denomina **Anular último Comprobante**. El orden nuevo hace determinista la última fila y coincide con el criterio fecha/ID utilizado por la validación del Service de anulaciones.
+
+Auditoría de solo lectura de la base original:
+
+- 103 contratos y 103 números comerciales distintos; ninguno nulo.
+- 6.916 ítems pertenecen a comprobantes Aprobados.
+- 1.761 ítems poseen una `fecha_item` distinta de la fecha de su comprobante.
+- Ningún ítem aprobado posee monto nulo.
+
+La diferencia histórica de fechas no se corrigió ni reinterpretó. La vista mantiene fecha de ítem para presentación y fecha de comprobante para filtrado, evitando un cambio silencioso en reportes y búsquedas.
+
+Pruebas:
+
+- `CuentaContratoServiceTest`: cabecera y movimientos en una transacción, propagación del rango, validación previa y rollback ante contrato inexistente.
+- `CuentaContratoIntegrationTest` en `inmobiliaria_pruebas`: comparación de cantidad y suma de todos los ítems, comparación de un filtro por fecha y verificación del último comprobante determinista sobre el contrato histórico con más movimientos.
+- Regresión de las ocho suites de Service anteriores: **OK**.
+
+Resultado: 124 clases de producción y 14 clases de prueba. La etapa fue exclusivamente de lectura, no modificó datos ni archivos `.form`, y mantiene integrada la anulación transaccional implementada previamente.
+
+### 16.16 Etapa 7.4: listados unificados de comprobantes
+
+Se migraron las lecturas de `MisComprobantes` y `Anulados` a `ComprobanteListadoDTO`, `ListadoComprobanteDAO`, `JdbcListadoComprobanteDAO` y `ListadoComprobanteService`.
+
+El nuevo DAO combina Recibo X, Recibo de Alquiler y Liquidación usando `PreparedStatement`, fechas `LocalDate` e importes `BigDecimal`. El Service valida rangos y ejecuta cada listado en una transacción lógica de lectura. La identidad continúa incluyendo el tipo porque los IDs pertenecen a dos tablas distintas.
+
+Reglas preservadas:
+
+- `MisComprobantes` incluye estados distintos de `Anulado` dentro del rango seleccionado.
+- Recibo X muestra cliente o `-` para la persona genérica ID 1.
+- Recibo de Alquiler muestra inquilino.
+- Liquidación muestra propietario en el listado activo, igual que el comportamiento anterior.
+- `Anulados` conserva persona/documento del cliente para Recibo X y del inquilino para comprobantes de alquiler.
+- La impresión y la anulación continúan recibiendo el mismo ID/tipo mediante `Tripla`.
+
+Correcciones de interfaz sin cambio contable:
+
+- `Anulados` ahora aplica realmente las fechas recibidas desde `MisComprobantes`; antes almacenaba `desde/hasta` pero consultaba toda la historia.
+- Después de anular se vuelve a consultar la base. Se eliminó el `removeRow(row)` que confundía el índice visible del `TableRowSorter` con el índice del modelo.
+- La búsqueda escapa cada término con `Pattern.quote`, evitando que caracteres como `[` o `(` se interpreten como una expresión regular inválida.
+- La columna Importe queda sin editor aunque el `.form` legacy la declare editable.
+- Fechas con el mismo día se ordenan además por tipo, número e ID para obtener un resultado estable.
+
+Auditoría de solo lectura de la base original:
+
+- Recibo X: 632 Aprobados y 6 Anulados.
+- Comprobantes de alquiler: 2.485 Aprobados y 253 Anulados, sumando Recibos de Alquiler y Liquidaciones.
+- Ningún comprobante posee total nulo.
+
+Pruebas:
+
+- `ListadoComprobanteServiceTest`: rango activo, listado anulado sin límites y validación previa de fechas.
+- `ListadoComprobanteIntegrationTest`: comparación de cantidad y suma de activos y anulados durante todo 2023 contra agregados independientes en `inmobiliaria_pruebas`.
+- Regresión de las nueve suites de Service anteriores: **OK**.
+
+Resultado: 129 clases de producción y 16 clases de prueba. No se modificaron `.form`, reglas de emisión ni reglas de anulación. La etapa realizó únicamente lecturas de base de datos.
+
+### 16.17 Etapa 7.5: listado de contratos de alquiler y preservación histórica
+
+La pestaña de alquileres de `ListaContratos` fue migrada a `ContratoAlquilerListadoDTO`, `ListadoContratoAlquilerDAO`, `JdbcListadoContratoAlquilerDAO` y `ListadoContratoAlquilerService`.
+
+El DAO usa `PreparedStatement`, devuelve montos `BigDecimal` y fechas `LocalDate`, y mantiene el indicador de servicios pendientes calculado desde `serviciocomprobante`. La pantalla solo presenta los DTO y conserva las columnas, colores, doble clic de edición, acceso a movimientos y presentación de servicios.
+
+Correcciones aplicadas:
+
+- El filtro de estado `Vigente` ahora afecta tanto coincidencias por dirección como por inquilino. La consulta legacy carecía de paréntesis y permitía mostrar contratos cerrados cuando coincidía la dirección.
+- `%`, `_` y `\` ingresados por el usuario se escapan como texto literal en `LIKE`; ya no alteran la estructura lógica de búsqueda.
+- El resultado se ordena por inquilino y número de contrato para resolver empates de forma estable.
+- Montos inicial y actual llegan a Swing como `BigDecimal`, sin conversiones intermedias a texto o punto flotante.
+
+Preservación histórica:
+
+- Se deshabilitaron los accesos de teclado que ejecutaban `DELETE` físico sobre contratos de alquiler y venta.
+- En alquiler, el camino legacy podía borrar cabecera y garantes cuando no encontraba comprobantes, pero no analizaba el historial de importes ni otras consecuencias.
+- Los contratos deben conservarse con estados `Rescindido` o `Finalizado`. Una futura depuración de altas erróneas requerirá un caso de uso transaccional y reglas de archivo aprobadas.
+- Los métodos privados legacy se mantienen temporalmente sin puntos de entrada para reducir el alcance del cambio; no fueron trasladados a DAO ni ejecutados.
+
+Pruebas:
+
+- `ListadoContratoAlquilerServiceTest`: limpieza del texto, propagación del filtro y validación previa de longitud.
+- `ListadoContratoAlquilerIntegrationTest`: mismo total de contratos, mismo total de Vigentes y búsqueda literal de `%` en `inmobiliaria_pruebas`.
+- Regresión de las diez suites de Service anteriores: **OK**.
+
+Resultado: 133 clases de producción y 18 clases de prueba. Compilación JDK 8: **OK**. No se modificaron archivos `.form` ni datos de ninguna base durante esta etapa.
+
+### 16.18 Etapa 7.6: presentación transaccional de servicios
+
+`PresentacionServicios` fue migrada al módulo `inmobiliaria.servicio`, compuesto por `EstadoServicioDTO`, `ComprobanteServiciosDTO`, `ServicioComprobanteDAO`, `JdbcServicioComprobanteDAO` y `ServicioComprobanteService`.
+
+Cambios principales:
+
+- La lista de comprobantes y sus tres servicios se obtiene con una única consulta preparada, evitando una consulta adicional por fila.
+- La búsqueda se realiza por `nro_contratoalquiler`; el código legacy recibía el número comercial pero lo comparaba con `id_contratoalquiler`.
+- Los checkboxes se limpian después de cargar y solo reflejan el comprobante seleccionado. Antes quedaban con el estado del último comprobante recorrido durante la construcción de la tabla.
+- MUNICIPAL, EMOS y EXPENSAS se bloquean y validan antes de escribir.
+- Las tres actualizaciones usan `PreparedStatement` y una única transacción: confirman juntas o hacen rollback completo.
+- Se rechazan comprobantes anulados, conjuntos incompletos, IDs inesperados y cambios concurrentes.
+- Después del commit se refrescan tanto la presentación de servicios como el indicador `DEBE/OK` del listado de contratos.
+
+Auditoría de solo lectura de la base original:
+
+- Servicio 1: MUNICIPAL; servicio 2: EMOS; servicio 3: EXPENSAS.
+- 1.366 comprobantes poseen servicios y todos tienen exactamente tres filas.
+- No existen pares comprobante/servicio duplicados ni filas huérfanas.
+- Las 4.098 filas instaladas estaban en estado 1 al momento de la auditoría; no se modificaron.
+- Los 103 contratos actuales tienen ID interno igual al número comercial, pero la nueva capa no depende de esa coincidencia accidental.
+
+Pruebas:
+
+- `ServicioComprobanteServiceTest`: actualización ordenada de los tres estados, commit y rollback previo ante cardinalidad incompleta.
+- `ServicioComprobanteIntegrationTest`: cambia temporalmente los tres estados de un comprobante en `inmobiliaria_pruebas`, verifica su lectura y restaura los valores originales dentro de un bloque `finally`.
+- Regresión de las once suites de Service anteriores: **OK**.
+
+Resultado: 139 clases de producción y 20 clases de prueba. Ningún archivo `.form` fue modificado y no se ejecutaron escrituras sobre la base original.
+
+### 16.19 Etapa 7.7: protección del período de próximo cobro
+
+Se retiraron de los botones **Abonar** y **Deshacer abonado** de `PantallaPrincipal` las actualizaciones directas que sumaban o restaban un mes a `proximocobro_contratoalquiler` sin crear, anular ni vincular un comprobante.
+
+Motivo contable:
+
+- “Abonar” podía mover el período sin Recibo de Alquiler, ítems ni pagos.
+- “Deshacer” podía retroceder el período dejando aprobado el comprobante que lo había avanzado.
+- El esquema instalado no posee una tabla de correcciones con fecha, usuario y motivo que permita hacer trazable esa operación manual.
+- Encapsular esas sentencias en un DAO habría hecho atómica una modificación que seguía siendo contablemente incompleta.
+
+Nuevo comportamiento:
+
+- **Abonar** dirige al usuario a emitir un Recibo de Alquiler desde Facturación. La emisión atómica ya actualiza el próximo cobro en el mismo commit.
+- **Deshacer abonado** dirige a Contratos > Ver Movimientos para anular el último recibo. La anulación atómica ya revierte comprobante, vínculo permitido y período juntos.
+- Ninguno de los dos botones modifica datos por sí mismo.
+
+Auditoría de solo lectura:
+
+- 99 contratos poseen recibos aprobados.
+- 98 coinciden con la aproximación `último período facturado + 1 mes`.
+- Existe 1 divergencia histórica, que no se corrigió automáticamente porque requiere revisar conceptos y fechas del contrato.
+- Ningún contrato tiene próximo cobro nulo y todos están normalizados al día 1 del mes.
+
+La única sentencia equivalente restante está dentro de `LogicaFactura`, conservada por compatibilidad pero sin instancias ni llamadas desde el código actual. Los flujos visibles de emisión usan `ReciboAlquilerService`.
+
+Resultado: compilación limpia de 139 clases de producción y 20 de prueba; doce suites de regresión: **OK**. No hubo escrituras de base ni cambios en archivos `.form`.
+
+### 16.20 Etapa 7.8: panel de alquileres vigentes y pendientes
+
+Los dos listados de alquileres de `PantallaPrincipal` fueron migrados a
+`AlquilerPanelDTO`, `PanelAlquilerDAO`, `JdbcPanelAlquilerDAO` y
+`PanelAlquilerService`. La interfaz ya no concatena una fecha dentro del SQL ni
+consulta estos contratos mediante `SqlMetodo`.
+
+Características de la migración:
+
+- La consulta usa `PreparedStatement` y recibe la fecha con `setDate`.
+- Los importes llegan a Swing como `BigDecimal` y el próximo cobro como
+  `LocalDate`.
+- Solo se muestran contratos con estado `Vigente`, conservando el alcance del
+  listado anterior.
+- La pestaña de pendientes conserva deliberadamente la regla histórica
+  `proximocobro_contratoalquiler < fecha actual`. No se incorporaron saldo, día
+  de vencimiento ni comprobantes porque hacerlo cambiaría el significado
+  operativo y requeriría un análisis contable específico.
+- El orden queda estabilizado por inquilino e identificador interno para que
+  los empates sean reproducibles.
+- La tabla Swing se construye desde DTO y mantiene las cuatro columnas, el
+  identificador oculto dentro de `Tripla` y la navegación existente.
+
+Pruebas:
+
+- `PanelAlquilerServiceTest`: propagación de fecha, consulta de todos los
+  vigentes, commit y rechazo de fecha nula antes de abrir conexión.
+- `PanelAlquilerIntegrationTest`: compara los totales de vigentes y pendientes
+  contra consultas independientes en `inmobiliaria_pruebas`; posee una guarda
+  que rechaza cualquier base cuyo nombre no termine en `_pruebas` y solo
+  ejecuta lecturas.
+- Regresión de las doce suites de Service anteriores y la nueva suite: **OK**.
+
+Resultado: 143 clases de producción y 22 clases de prueba. Compilación con JDK
+8: **OK**. La integración JDBC fue **OK** sobre `inmobiliaria_pruebas`. No se
+modificaron archivos `.form`, el esquema ni datos de ninguna base.
+
+### 16.21 Etapa 7.9: selector de alquileres para facturación
+
+El diálogo `ElegirAlquiler`, utilizado al iniciar Recibos de Alquiler y
+Liquidaciones, fue migrado a `AlquilerSeleccionDTO`, `SelectorAlquilerDAO`,
+`JdbcSelectorAlquilerDAO` y `SelectorAlquilerService`.
+
+Se conservaron las dos reglas funcionales existentes:
+
+- En modo Recibo de Alquiler se muestran contratos `Vigente`, incluyendo una
+  fila seleccionable tanto para el titular como para cada inquilino adicional.
+- En modo Liquidación se muestran contratos que poseen al menos un Recibo de
+  Alquiler `Aprobado` con `id_comprobante_liquidacion = 0`. No se agregó un
+  filtro de estado contractual porque el flujo debe permitir liquidar deuda
+  pendiente de contratos cerrados.
+
+Mejoras aplicadas:
+
+- Las búsquedas por inquilino o dirección usan `PreparedStatement`.
+- `%`, `_` y `\` ingresados por el usuario se interpretan como caracteres
+  literales y no como comodines SQL.
+- Se reemplazó el subquery `COUNT(*) > 0` por `EXISTS`, sin cambiar la regla.
+- El orden queda estabilizado por inquilino e identificador de contrato.
+- Swing se limita a transformar los DTO en las mismas dos columnas y conserva
+  el objeto `Tripla` esperado por los consumidores existentes.
+- La entrada se recorta y se limita a 100 caracteres antes de abrir conexión.
+
+Pruebas:
+
+- `SelectorAlquilerServiceTest`: selección del DAO correcto para cada modo,
+  normalización del texto, commit y validación previa de longitud.
+- `SelectorAlquilerIntegrationTest`: compara cantidades de contratos vigentes
+  con inquilinos adicionales y de contratos liquidables contra consultas
+  independientes; también verifica la búsqueda literal de `%`.
+- La integración posee guarda `_pruebas`, fue ejecutada solo en
+  `inmobiliaria_pruebas` y no realiza escrituras.
+- Regresión de las trece suites de Service anteriores y la nueva suite: **OK**.
+
+Resultado: 147 clases de producción y 24 clases de prueba. Compilación JDK 8 e
+integración JDBC: **OK**. No se modificaron archivos `.form`, reglas contables,
+datos ni esquema.
+
+### 16.22 Etapa 7.10: selectores auxiliares de clientes e inmuebles
+
+Los diálogos `ElegirCliente` y `ElegirInmueble` fueron separados del acceso
+directo a datos mediante los módulos `inmobiliaria.persona` e
+`inmobiliaria.inmueble`, con DTO, DAO JDBC y Service propios.
+
+Compatibilidad preservada:
+
+- `ElegirCliente` mantiene su método público `mostrar(String)`, la lista Swing
+  y el ID como `String` dentro de `Tripla`, requerido por las comparaciones del
+  ABM actual.
+- `ElegirInmueble` mantiene el ID como `Integer`, la dirección enriquecida de
+  departamentos (`Piso:n-unidad`) y los destinos `Alquiler`/`Venta` recibidos
+  por el diálogo.
+- Se conserva la regla histórica de estados disponibles: `Alquiler-Venta`,
+  `Finalizado`, `Alquiler` o el estado solicitado.
+- También se mantiene la exclusión de inmuebles que posean un contrato de
+  alquiler `Vigente`. La inclusión del propio inmueble durante una edición
+  queda pendiente de un selector contextual, porque requiere conocer el
+  contrato que se está editando.
+
+Mejoras aplicadas:
+
+- Tipo de persona, estado de inmueble y búsquedas se envían mediante
+  `PreparedStatement`.
+- `%`, `_` y `\` se tratan como caracteres literales en las búsquedas.
+- La exclusión de inmuebles ocupados utiliza `NOT EXISTS`, evitando problemas
+  con posibles valores nulos de `NOT IN`.
+- Los resultados poseen orden estable por nombre/tipo e identificador.
+- Se usan `setRowCount(0)`, `addRow` y `addElement`; ya no se reinstala el
+  modelo Swing por cada registro.
+- Los Services validan tipo/estado y longitud antes de abrir una conexión.
+
+Pruebas:
+
+- `SelectorPersonaServiceTest`: normalización, delegación, commit y rechazo de
+  tipo inválido antes de abrir conexión.
+- `SelectorInmuebleServiceTest`: normalización, dirección de departamento,
+  commit y rechazo de estado inválido.
+- `SelectoresAuxiliaresIntegrationTest`: compara clientes activos, inmuebles
+  disponibles para Alquiler y Venta y búsquedas literales de `%` contra
+  consultas independientes en `inmobiliaria_pruebas`.
+- Regresión de las catorce suites anteriores y las dos nuevas: **OK**.
+
+Resultado: 157 clases de producción y 27 clases de prueba. Compilación JDK 8 e
+integración JDBC de solo lectura: **OK**. No se modificaron `.form`, datos,
+esquema ni reglas contables.
+
+### 16.23 Etapa 7.11: sincronización de personas del contrato en edición
+
+Esta etapa del avance cronológico completa además una parte pendiente de la
+**etapa 2 original** del plan (ContratoAlquilerService + ABM).
+
+La edición de contratos de alquiler ahora sincroniza garantes e inquilinos
+adicionales dentro de la misma transacción que actualiza la cabecera y el
+estado del inmueble.
+
+Problema corregido:
+
+- La alta ya persistía ambas relaciones, pero la edición solo eliminaba y
+  recreaba `garantea`.
+- Al abrir un contrato, el titular y los adicionales se cargaban como texto en
+  la tabla Swing, perdiendo el ID de persona. Por ese motivo la edición de
+  inquilinos estaba deshabilitada.
+
+Nuevo comportamiento:
+
+- Titular y adicionales se cargan como `Tripla` con su identificador real.
+- El titular permanece protegido y no puede eliminarse desde esta pantalla.
+- Se pueden agregar y quitar inquilinos adicionales durante la edición.
+- `ContratoAlquilerActualizarDTO` transporta el titular, garantes y adicionales
+  mediante listas defensivas.
+- `ContratoAlquilerService` valida IDs positivos, duplicados, repetición del
+  titular y cruces entre garante e inquilino antes de abrir una conexión.
+- La actualización bloquea el contrato, conserva las validaciones de historia
+  contable y luego sincroniza ambas tablas de relación en el mismo commit.
+- Si falla cualquier inserción, el `JdbcTransactionManager` revierte cabecera,
+  garantes, adicionales y estado del inmueble juntos.
+- Los caminos de creación de una persona nueva aplican ahora las mismas
+  comprobaciones cruzadas que los selectores existentes.
+
+No se habilitó el cambio del titular ni del inmueble durante una edición. Esas
+operaciones tienen consecuencias contractuales y contables distintas y
+requieren casos de uso específicos.
+
+Pruebas:
+
+- `ContratoAlquilerServiceTest` verifica el orden de sincronización, commit,
+  rechazo previo de roles cruzados y rollback de la transacción.
+- `ContratoAlquilerIntegrationTest` crea un contrato temporal en
+  `inmobiliaria_pruebas`, actualiza y comprueba los adicionales, preserva el
+  historial de importes, fuerza un error de FK para verificar rollback y limpia
+  los datos temporales en `finally`.
+- Regresión completa de las dieciséis suites unitarias: **OK**.
+
+Resultado: 157 clases de producción y 27 clases de prueba. Compilación JDK 8 e
+integración JDBC: **OK**. No se modificaron `.form`, la base original ni el
+historial contable.
+
+### 16.24 Etapa 7.12: carga desacoplada de la edición de contratos
+
+Esta etapa del avance cronológico continúa cerrando pendientes de la **etapa 2
+original** del plan, sin alterar la numeración consecutiva de la etapa 7.
+
+La apertura de `ABMContratoA` para edición fue migrada desde tres consultas SQL
+concatenadas en Swing a `ContratoAlquilerEdicionDTO` y métodos preparados de
+`ContratoAlquilerDAO`/`ContratoAlquilerService`.
+
+La lectura incluye:
+
+- cabecera y número comercial;
+- condiciones económicas como `BigDecimal`;
+- fechas de inicio y fin como `LocalDate`;
+- inmueble y titular con sus identificadores internos;
+- garantes e inquilinos adicionales como listas de `PersonaContratoDTO`.
+
+El Service resuelve explícitamente número comercial o ID interno y carga el DTO
+completo usando una misma conexión transaccional. El formulario conserva los
+métodos públicos `editar(int)` y `editarPorId(int)` y solo transforma el DTO a
+componentes Swing.
+
+Correcciones asociadas:
+
+- Los importes ya no se leen mediante `getFloat`; se conservan exactamente como
+  `BigDecimal` y se presentan con `toPlainString`.
+- Las relaciones se ordenan de forma estable por nombre e ID.
+- Las tablas se limpian con `setRowCount(0)` y reciben `Tripla` con ID real.
+- Un contrato inexistente o un error JDBC se informa mediante
+  `ContratoAlquilerException`, sin dejar el formulario parcialmente cargado.
+
+Pruebas:
+
+- `ContratoAlquilerServiceTest` verifica resolución por número, lectura completa
+  en una transacción, importes exactos y listas de relaciones.
+- `ContratoAlquilerIntegrationTest` verifica el DTO contra un contrato temporal
+  real en `inmobiliaria_pruebas`, además de la regresión de alta, edición,
+  reajuste, facturación, anulación, rollback y limpieza.
+- Las dieciséis suites unitarias continúan en **OK**.
+
+Resultado: 159 clases de producción y 27 clases de prueba. Compilación JDK 8 e
+integración JDBC: **OK**. No se modificaron `.form`, datos de producción ni
+historial contable.
+
+### 16.25 Etapa 7.13: preparación desacoplada del alta de alquiler
+
+Los últimos accesos mediante `SqlMetodo` del flujo de alta en `ABMContratoA`
+fueron migrados a `ContratoAlquilerDAO` y `ContratoAlquilerService`.
+
+Al seleccionar un inmueble, `prepararAlta` obtiene mediante consulta preparada:
+
+- el valor de alquiler actual del inmueble como `BigDecimal`;
+- el próximo número comercial sugerido como `MAX(nro_contratoalquiler) + 1`.
+
+La sugerencia mantiene el comportamiento visible anterior, pero no se considera
+una reserva de número. Al guardar, `crear` sigue bloqueando la tabla,
+revalidando la unicidad y confirmando todo en una única transacción. Por lo
+tanto, dos altas concurrentes no dependen del valor sugerido en pantalla.
+
+También se migró el control preliminar de número existente a `existeNumero`,
+con `PreparedStatement` y validación del número antes de abrir conexión. La
+restricción definitiva continúa dentro del caso de uso de creación.
+
+Correcciones adicionales:
+
+- `id_propietario_inmueble`, que se consultaba pero no se utilizaba, dejó de
+  cargarse en este flujo.
+- El valor sugerido ya no pasa por `float`; se presenta con `toPlainString`.
+- Los errores de inmueble inexistente o lectura JDBC se informan de manera
+  uniforme mediante `ContratoAlquilerException`.
+- `ABMContratoA` ya no importa ni invoca `SqlMetodo`, `ResultSet` o
+  `SQLException`.
+
+Pruebas:
+
+- `ContratoAlquilerServiceTest` verifica importe, número sugerido, validación de
+  unicidad y orden de llamadas.
+- `ContratoAlquilerIntegrationTest` compara ambos valores con consultas
+  independientes en `inmobiliaria_pruebas` y repite la regresión transaccional
+  completa del contrato.
+- Las dieciséis suites unitarias continúan en **OK**.
+
+Resultado: 160 clases de producción y 27 clases de prueba. Compilación JDK 8 e
+integración JDBC: **OK**. No se modificaron `.form`, datos de producción ni
+reglas contables.
+
+### 16.26 Etapa 7.14: lectura desacoplada para imprimir alquileres
+
+La ruta pública `ImpresionComprobante.imprimirDB`, usada para Recibos de
+Alquiler y Liquidaciones, fue migrada a `ComprobanteAlquilerImpresionDTO`,
+`ImpresionComprobanteDAO` e `ImpresionComprobanteService`.
+
+La nueva lectura preparada obtiene en una misma transacción:
+
+- cabecera, número, tipo, fecha, observación y total;
+- inmueble, inquilino y propietario;
+- ítems ordenados por fecha e ID;
+- pagos ordenados por ID.
+
+Los importes se conservan como `BigDecimal` hasta su presentación en el PDF.
+También se corrigió el nombre del archivo, que antes se construía usando
+`numeroComp` antes de asignarle el número leído de la base.
+
+La generación activa usa el DTO y ya no ejecuta consultas por cada copia del
+comprobante. Original y duplicado se construyen con el mismo objeto inmutable,
+evitando diferencias si los datos cambian entre ambas páginas. El método
+anterior se conserva privado y sin consumidores durante la transición.
+
+Limitación histórica explícita:
+
+- El esquema instalado no guarda una instantánea de personas e inmueble en el
+  momento de emitir.
+- Por lo tanto, una reimpresión todavía combina cabecera, ítems y pagos
+  históricos con datos maestros actuales de inquilino, propietario e inmueble.
+- No se inventaron snapshots retroactivos ni se modificaron comprobantes
+  antiguos. Resolverlo requiere diseñar una instantánea o archivar el PDF al
+  emitir y acordar el tratamiento de documentos previos.
+
+Pruebas:
+
+- `ImpresionComprobanteServiceTest`: validación de ID, DTO exacto y commit de la
+  lectura.
+- `ImpresionComprobanteIntegrationTest`: compara cantidades de ítems y pagos
+  contra consultas independientes en `inmobiliaria_pruebas`.
+- Regresión de las dieciséis suites anteriores y la nueva suite: **OK**.
+
+Resultado: 167 clases de producción y 29 clases de prueba. Compilación JDK 8 e
+integración JDBC de solo lectura: **OK**. No se modificaron `.form`, datos ni
+esquema. La inspección visual/manual del PDF queda pendiente para un entorno
+con escritorio y directorio de reportes habilitado.
+
+### 16.27 Etapa 7.15: lectura desacoplada para imprimir Recibo X
+
+La ruta pública `ImpresionComprobante.imprimirReciboDB`, utilizada para los
+comprobantes generales o Recibo X, fue migrada a
+`ComprobanteGeneralImpresionDTO`, `ImpresionComprobanteDAO` e
+`ImpresionComprobanteService`.
+
+La consulta preparada carga en una única transacción la cabecera, los datos del
+cliente y los pagos ordenados por ID. Los importes permanecen como
+`BigDecimal`, incluido el cálculo del saldo asignado a Cuenta Corriente. El PDF
+original y su duplicado se generan desde el mismo DTO inmutable.
+
+Se corrigió una falla preexistente de la reimpresión: la consulta recuperaba
+las columnas `tipo_pago` y `monto_pago` de la tabla `pago`, pero luego intentaba
+leer los nombres de columnas de `pagoalquiler`. La ruta nueva usa los nombres
+reales del esquema instalado y ya no concatena el ID en SQL. La implementación
+anterior quedó privada durante la transición y no tiene consumidores activos.
+
+Se mantiene la misma limitación histórica documentada en 7.14: el esquema no
+guarda una instantánea del cliente en el comprobante. Una reimpresión utiliza
+la cabecera y los pagos históricos, pero muestra los datos maestros actuales
+de la persona. No se alteraron comprobantes antiguos ni se asumió una solución
+retroactiva.
+
+Pruebas:
+
+- `ImpresionComprobanteServiceTest` cubre ahora las lecturas de alquiler y de
+  comprobante general, los importes exactos y la colección de pagos.
+- `ImpresionComprobanteIntegrationTest` compara también los pagos generales con
+  una consulta independiente sobre `inmobiliaria_pruebas`.
+- Las diecisiete suites unitarias y la integración JDBC de impresión quedaron
+  en **OK**.
+
+Resultado: 168 clases de producción y 29 clases de prueba. Compilación JDK 8 e
+integración JDBC de solo lectura: **OK**. No se modificaron `.form`, datos,
+esquema ni reglas contables. La inspección visual/manual del PDF continúa
+pendiente para un entorno con escritorio y directorio de reportes habilitado.
+
+### 16.28 Etapa 7.16: detalle desacoplado de ítems de comprobante
+
+La ventana `Listados.ItemComprobante`, que muestra el detalle de un Recibo de
+Alquiler, dejó de construir SQL y consumir `ResultSet` directamente desde
+Swing. La lectura quedó separada en `ItemComprobanteDAO`,
+`JdbcItemComprobanteDAO` e `ItemComprobanteService`, reutilizando
+`ItemComprobanteDTO`.
+
+El DAO utiliza `PreparedStatement`, valida el identificador en el servicio y
+ordena los ítems por fecha e ID para que la presentación sea determinista. Las
+fechas se transportan como `LocalDate` y los montos como `BigDecimal`; el modelo
+de la tabla conserva las mismas tres columnas y el formulario NetBeans no fue
+modificado.
+
+Pruebas:
+
+- `ItemComprobanteServiceTest` verifica validación, ID delegado, fecha, importe
+  exacto y commit de la lectura.
+- `ItemComprobanteIntegrationTest` compara cantidad y suma de importes con una
+  consulta independiente sobre `inmobiliaria_pruebas`.
+- Las dieciocho suites unitarias y la nueva integración JDBC quedaron en
+  **OK**.
+
+Resultado: 171 clases de producción y 31 clases de prueba. Compilación JDK 8 e
+integración JDBC de solo lectura: **OK**. No se modificaron `.form`, datos,
+esquema, historial ni reglas contables.
+
+### 16.29 Etapa 7.17: listado desacoplado de contratos de venta
+
+La pestaña de contratos de venta de `ListaContratos` fue migrada a
+`ContratoVentaListadoDTO`, `ListadoContratoVentaDAO` y
+`ListadoContratoVentaService`. La ruta activa ya no recibe fragmentos de SQL
+construidos por la ventana Swing.
+
+El nuevo DAO utiliza `PreparedStatement` para buscar por dirección del inmueble
+o razón social del comprador. Los caracteres `%`, `_` y `\` ingresados por el
+usuario se escapan y se interpretan literalmente. El monto se conserva como
+`BigDecimal`, la fecha como `LocalDate` y el orden histórico por fecha de
+contrato se mantiene.
+
+No se modificaron las reglas ni los flujos de alta, edición o eliminación de
+contratos de venta. Los métodos privados de eliminación heredados continúan
+fuera de la ruta activa y deberán analizarse por separado antes de cualquier
+refactorización que pueda borrar información.
+
+Pruebas:
+
+- `ListadoContratoVentaServiceTest` verifica normalización del filtro, DTO,
+  monto exacto, fecha y commit de lectura.
+- `ListadoContratoVentaIntegrationTest` compara la cantidad total contra una
+  consulta independiente y verifica comodines literales en
+  `inmobiliaria_pruebas`.
+- Las diecinueve suites unitarias y la integración JDBC quedaron en **OK**.
+
+Resultado: 175 clases de producción y 33 clases de prueba. Compilación JDK 8 e
+integración JDBC de solo lectura: **OK**. No se modificaron `.form`, datos,
+esquema, historial ni reglas contables.
+
+### 16.30 Etapa 7.18: balance de cajas y verificación del esquema real
+
+El bloque **Balance de cajas** de `Reportes.Estadisticas` fue separado en
+`BalanceCajaDTO`, `BalanceCajaDAO` y `BalanceCajaService`. La definición
+existente se preservó sin reinterpretaciones: diferencia diaria igual a cierre
+menos apertura, y total igual a la suma de esas diferencias. Fechas e importes
+se manejan como `LocalDate` y `BigDecimal`.
+
+La prueba contra el catálogo real reveló que `inmobiliaria_pruebas` no contiene
+la tabla `cajadiaria` ni columnas equivalentes de apertura y cierre. El reporte
+legado asumía esa tabla y fallaba al ejecutarse. De acuerdo con la regla de no
+considerar actualizado `Create_Schema.sql`, no se creó la tabla ni se intentó
+reconstruir el balance desde movimientos, porque eso cambiaría su significado
+contable.
+
+El DAO comprueba ahora mediante `information_schema` si la instalación contiene
+la tabla y las tres columnas requeridas. En instalaciones compatibles consulta
+el rango con `PreparedStatement`; en la copia actual el servicio informa de
+manera explícita que falta el historial necesario y la interfaz muestra una
+advertencia, sin generar cifras alternativas.
+
+Pruebas:
+
+- `BalanceCajaServiceTest` verifica rango, diferencia exacta, commit y rechazo
+  de fechas invertidas.
+- `BalanceCajaIntegrationTest` confirma, en modo solo lectura, que el esquema
+  instalado no ofrece el historial exigido y que el servicio lo detecta de
+  forma controlada.
+- Las veinte suites unitarias continúan en **OK**.
+
+Resultado: 179 clases de producción y 35 clases de prueba. Compilación JDK 8 e
+integración JDBC de catálogo en solo lectura: **OK**. No se modificaron `.form`,
+datos, esquema, historial ni reglas contables. Habilitar este reporte requiere
+definir y poblar explícitamente el historial de apertura/cierre o aprobar una
+nueva definición contable basada en movimientos.
+
+### 16.31 Etapa 7.19: resumen de ventas desacoplado
+
+El bloque **Resumen de ventas** de `Reportes.Estadisticas` fue migrado a
+`ResumenVentaDTO`, `ResumenVentaDAO` y `ResumenVentaService`. Una única consulta
+preparada obtiene los comprobantes aprobados del rango y sus pagos, eliminando
+la consulta adicional que antes se ejecutaba por cada comprobante.
+
+Se conservaron deliberadamente las reglas visibles del reporte legado:
+
+- los comprobantes de tipo `Recibo` no se incluyen;
+- `Recibo X` se acumula y presenta con signo positivo;
+- cualquier otro tipo general incluido se acumula y presenta con signo
+  negativo;
+- cada tipo de pago continúa ocupando su columna histórica y no se introdujo
+  una agregación nueva de pagos repetidos.
+
+Los rangos usan `LocalDate` y todos los importes y acumulados permanecen como
+`BigDecimal` hasta escribir el XLS. El orden se hizo determinista por fecha, ID
+de comprobante e ID de pago. No se alteraron comprobantes ni clasificaciones
+contables almacenadas.
+
+Pruebas:
+
+- `ResumenVentaServiceTest` verifica rango, DTO, importe exacto, pagos, commit y
+  rechazo de fechas invertidas.
+- `ResumenVentaIntegrationTest` compara toda la historia disponible contra
+  consultas independientes: cantidad de comprobantes, cantidad de pagos,
+  total positivo de Recibo X y total restado de los demás tipos.
+- Las veintiuna suites unitarias y la integración JDBC quedaron en **OK**.
+
+Resultado: 183 clases de producción y 37 clases de prueba. Compilación JDK 8 e
+integración JDBC de solo lectura: **OK**. No se modificaron `.form`, datos,
+esquema, historial ni reglas contables. La inspección visual del XLS queda
+pendiente para un entorno de escritorio con la plantilla disponible.
+
+### 16.32 Etapa 7.20: estadísticas de productos y capacidad del esquema
+
+La ruta activa de **Estadísticas de productos** fue migrada a
+`EstadisticaProductoDTO`, DTOs de producto/categoría,
+`EstadisticaProductoDAO` y `EstadisticaProductoService`. Cuando el modelo está
+disponible, las consultas usan rangos parametrizados, `LocalDate` y
+`BigDecimal`, y conservan los agrupamientos históricos por descripción y
+categoría para comprobantes `Recibo X` aprobados.
+
+El repositorio y el catálogo real de `inmobiliaria_pruebas` no contienen las
+tablas `itemcomprobante`, `producto` y `categoria` que el reporte legado
+suponía. Por eso no se mapearon los ítems libres de Recibo X a productos ni se
+crearon categorías artificiales: cualquiera de esas decisiones cambiaría el
+modelo funcional y los resultados históricos.
+
+El DAO verifica mediante `information_schema` la existencia conjunta de las
+tres tablas. En una instalación compatible ejecutará las consultas preparadas;
+en la instalación actual el servicio muestra una advertencia explícita y no
+genera una planilla vacía o engañosa. La implementación anterior quedó privada
+y fuera de la ruta invocada por el botón mientras se completa la transición.
+
+Pruebas:
+
+- `EstadisticaProductoServiceTest` verifica DTOs, cantidades, total exacto,
+  commit y rechazo controlado de un esquema incompatible.
+- `EstadisticaProductoIntegrationTest` confirma en solo lectura que el esquema
+  real no dispone del modelo requerido y que la interfaz de servicio lo detecta.
+- Las veintidós suites unitarias continúan en **OK**.
+
+Resultado: 189 clases de producción y 39 clases de prueba. Compilación JDK 8 e
+integración JDBC de catálogo en solo lectura: **OK**. No se modificaron `.form`,
+datos, esquema, historial ni reglas contables. Para habilitar esta estadística
+debe definirse primero si el sistema inmobiliario necesita un catálogo de
+productos o un reporte diferente basado en conceptos libres.
+
+### 16.33 Etapa 7.21: protección de eliminación de inmuebles
+
+Se auditaron las rutas de eliminación de contratos e inmuebles. Las teclas
+Eliminar de `ListaContratos` ya bloqueaban tanto contratos de alquiler como de
+venta y orientaban a conservarlos mediante estados. Los métodos antiguos que
+contenían `DELETE` permanecen privados y no son invocados por eventos activos.
+
+La eliminación activa de inmuebles en `PantallaPrincipal` fue migrada a
+`EliminacionInmuebleDAO` y `EliminacionInmuebleService`, usando una conexión
+transaccional independiente. Antes de borrar, el servicio verifica en la misma
+transacción:
+
+- que el inmueble todavía exista;
+- cuántos contratos de alquiler lo referencian;
+- cuántos contratos de venta lo referencian.
+
+Si existe cualquier contrato histórico, no se ejecuta ningún `DELETE` y la
+transacción revierte con un mensaje que informa ambos conteos. Únicamente un
+inmueble sin contratos puede avanzar al borrado de sus filas de subtipo y de la
+cabecera. Las claves foráneas restantes continúan actuando como segunda barrera
+y cualquier error provoca rollback completo.
+
+No se probó la eliminación física contra PostgreSQL: la integración fue
+deliberadamente de solo lectura. Se seleccionó un inmueble con historial y se
+comparó la evaluación del servicio contra consultas independientes.
+
+Pruebas:
+
+- `EliminacionInmuebleServiceTest` verifica bloqueo sin llamadas de borrado,
+  rollback, y la secuencia transaccional permitida para un inmueble sin
+  historial mediante un DAO simulado.
+- `EliminacionInmuebleIntegrationTest` verifica existencia y conteos de
+  contratos sobre `inmobiliaria_pruebas`, sin modificar filas.
+- Las veintitrés suites unitarias continúan en **OK**.
+
+Resultado: 194 clases de producción y 41 clases de prueba. Compilación JDK 8 e
+integración JDBC de solo lectura: **OK**. No se modificaron `.form`, datos,
+esquema, contratos ni historial contable. La implementación transaccional
+anterior de `PantallaPrincipal` quedó privada y sin consumidores durante la
+transición.
+
+### 16.34 Etapa 7.22: baja lógica y preservación histórica de personas
+
+Se auditaron las cuatro entradas activas que borraban personas directamente:
+`AbmPersona`, `AltaPersona`, administración de personal y la tabla de clientes
+de `PantallaPrincipal`. Todas ejecutaban `DELETE FROM persona` desde Swing y
+dependían de las claves foráneas para evitar pérdida de historial.
+
+La baja fue centralizada en `BajaPersonaDAO` y `BajaPersonaService`. La operación
+ahora es lógica y transaccional:
+
+- establece `estado_persona=FALSE`;
+- desactiva también los usuarios asociados con `estado_usuario=FALSE`;
+- conserva la fila de persona y todas sus referencias como cliente, vendedor,
+  propietario, inquilino, comprador, garante o adicional;
+- protege expresamente la persona genérica ID 1;
+- usa `PreparedStatement`, commit único y rollback ante error.
+
+Los selectores nuevos ya filtran `estado_persona=TRUE`, por lo que una persona
+dada de baja deja de ofrecerse para operaciones futuras sin desaparecer de los
+comprobantes, contratos, propiedades o movimientos históricos. No se agregó
+reactivación automática; ese caso de uso deberá diseñarse explícitamente antes
+de volver a habilitar una persona o usuario.
+
+Pruebas:
+
+- `BajaPersonaServiceTest` verifica desactivación de usuario y persona en la
+  misma transacción, persona inexistente y protección del ID genérico.
+- `BajaPersonaIntegrationTest` audita en modo solo lectura una persona con
+  contratos o comprobantes asociados; no ejecuta la baja.
+- Las veinticuatro suites unitarias continúan en **OK**.
+
+Resultado: 198 clases de producción y 43 clases de prueba. Compilación JDK 8 e
+integración JDBC de solo lectura: **OK**. No se modificaron `.form`, datos,
+esquema ni historial. Ninguna prueba ejecutó bajas ni actualizaciones sobre
+PostgreSQL.
+
+### 16.35 Etapa 7.23: alta y edición transaccional de personas
+
+Las rutas de alta y edición de clientes de `AbmPersona` y `AltaPersona` fueron
+migradas a `PersonaPersistenciaDTO`, `PersonaPersistenciaDAO` y
+`PersonaPersistenciaService`.
+
+El alta dejó de comparar `obtenerUltimo` antes y después del insert. Ahora usa
+`INSERT ... RETURNING id_persona`, evitando asignar a una persona el ID creado
+por otra sesión. Nombre, documento, correo, teléfono y domicilio se envían con
+`PreparedStatement`, por lo que apóstrofes y otros caracteres dejan de alterar
+el SQL.
+
+La unicidad de documento se revalida dentro de la misma transacción tanto al
+crear como al actualizar. La comprobación previa de los formularios se conserva
+temporalmente como ayuda visual, pero ya no es la protección definitiva. La
+edición comprueba además que se haya actualizado exactamente una persona del
+tipo esperado.
+
+Pruebas:
+
+- `PersonaPersistenciaServiceTest` verifica alta con ID retornado, edición,
+  documento con apóstrofe, commit y rechazo de duplicados.
+- Las veinticinco suites unitarias continúan en **OK**.
+
+Resultado: 202 clases de producción y 44 clases de prueba. Compilación JDK 8:
+**OK**. No se modificaron `.form`, datos, esquema ni historial. Esta etapa no
+ejecutó escrituras de integración; la persistencia real deberá probarse después
+con un fixture temporal y rollback/limpieza en `inmobiliaria_pruebas`.
+
+### 16.36 Etapa 7.24: integración de persistencia de personas
+
+Se agregó `PersonaPersistenciaIntegrationTest` para validar la nueva ruta contra
+el esquema instalado. La prueba posee guarda obligatoria de base terminada en
+`_pruebas` y realiza el siguiente ciclo controlado:
+
+- selecciona una ciudad real;
+- crea una persona temporal con apóstrofe en el nombre;
+- verifica el ID retornado y los valores persistidos;
+- actualiza la misma fila;
+- comprueba que un segundo alta con igual documento sea rechazada;
+- elimina exclusivamente el fixture por ID y prefijo reservado.
+
+La primera ejecución detectó correctamente el límite real de 20 caracteres de
+`nrodoc_persona`; el insert falló y la transacción hizo rollback. El fixture se
+ajustó al límite y la ejecución completa quedó en **OK**, incluida la limpieza.
+
+Resultado: 202 clases de producción y 45 clases de prueba. Compilación JDK 8 e
+integración JDBC: **OK**. Las únicas escrituras ocurrieron en
+`inmobiliaria_pruebas` sobre una fila temporal eliminada al finalizar. No se
+modificaron `.form`, esquema, datos de producción ni historial.
+
+### 16.37 Etapa 7.25: validación desacoplada de documentos
+
+Las validaciones preliminares de documento en `AbmPersona` y `AltaPersona`
+dejaron de concatenar el texto ingresado en una consulta SQL. Ambos formularios
+delegan ahora en `PersonaPersistenciaService.documentoPerteneceAOtra`, que usa el
+mismo DAO parametrizado de la persistencia.
+
+La validación distingue correctamente entre un documento libre, el documento
+de la propia persona que se está editando y el documento perteneciente a otra
+persona. Esta consulta previa mejora la respuesta visual, pero la revalidación
+dentro de `crear` y `actualizar` continúa siendo la protección definitiva frente
+a concurrencia.
+
+Resultado: 202 clases de producción y 45 clases de prueba. Compilación JDK 8 y
+`PersonaPersistenciaServiceTest`: **OK**. Los formularios ya no contienen SQL
+directo de alta, actualización, baja o validación de documento. No se
+modificaron `.form`, datos, esquema ni historial.
+
+### 16.38 Etapa 7.26: carga desacoplada de clientes en formularios
+
+La carga de un cliente existente en `AbmPersona` y `AltaPersona` fue migrada a
+`PersonaDetalleDTO`, `PersonaDetalleDAO` y `PersonaDetalleService`. La ruta
+activa usa `PreparedStatement` y transporta explícitamente los IDs y nombres de
+ciudad y provincia.
+
+Se mantiene la firma `seleccionar(String nombre)` por compatibilidad con los
+llamadores existentes. Ante nombres repetidos, la selección conserva de forma
+determinista el menor ID, igualando la primera fila que devolvía el flujo
+anterior pero sin concatenar el nombre en SQL. La implementación previa quedó
+privada y sin consumidores durante la transición.
+
+`PersonaDetalleServiceTest` verifica nombre con apóstrofe, DTO e integridad de
+la transacción de lectura.
+
+Resultado: 206 clases de producción y 46 clases de prueba. Compilación JDK 8 y
+prueba del servicio: **OK**. No se modificaron `.form`, datos, esquema ni
+historial. Queda pendiente reemplazar la selección por nombre por una selección
+inequívoca por ID en la interfaz.
+
+### 16.39 Etapa 7.27: retiro del acceso JDBC legado en personas
+
+Después de verificar que no existían consumidores, se eliminaron los métodos
+privados `seleccionarLegacy` de `AbmPersona` y `AltaPersona`. También se
+retiraron sus imports de `SqlMetodo`, `ResultSet`, `SQLException` y
+`obtenerUltimo`.
+
+Ambos formularios quedan así completamente libres de acceso SQL directo para
+alta, edición, baja, validación y carga. Toda la persistencia activa del módulo
+de clientes pasa por DTO, DAO y Service. La compilación completa confirma que
+no existían dependencias ocultas sobre los métodos retirados.
+
+Resultado: 206 clases de producción y 46 clases de prueba. Compilación limpia y
+JAR con JDK 8: **OK**. No se modificaron `.form`, datos, esquema ni historial.
+
+### 16.40 Etapa 7.28: administración desacoplada de sectores
+
+`AbmSector` dejó de ejecutar SQL directo para listar, crear y eliminar sectores.
+La ruta activa utiliza ahora `SectorDTO`, `SectorDAO`, `JdbcSectorDAO` y
+`SectorService`, manteniendo sin cambios el formulario de NetBeans y el uso de
+`Tripla` requerido por la tabla existente.
+
+El alta usa `PreparedStatement` e `INSERT ... RETURNING`, por lo que ya no
+concatena el nombre ingresado ni obtiene el identificador con `MAX(id_sector)`.
+La validación de duplicados se repite dentro de la transacción y compara nombres
+sin distinguir mayúsculas. También se respeta el límite real de 30 caracteres.
+
+La baja bloquea primero la fila del sector con `FOR UPDATE`, cuenta de forma
+explícita los inmuebles que lo referencian y sólo ejecuta el `DELETE` cuando no
+existen referencias. Así se conserva el comportamiento funcional anterior sin
+depender de interpretar indirectamente el rechazo de una clave foránea. No se
+elimina ni altera ningún inmueble ni información histórica.
+
+Pruebas:
+
+- las veintisiete suites unitarias quedaron en **OK**; `SectorServiceTest`
+  verifica normalización, commit, rollback por duplicado, protección de sectores
+  usados, listado y validación previa a abrir una conexión;
+- `SectorIntegrationTest` comparó el listado y las referencias contra el esquema
+  realmente instalado en `inmobiliaria_pruebas`: **OK (solo lectura)**.
+
+Resultado: 211 clases de producción y 48 clases de prueba. Compilación JDK 8:
+**OK**. No se modificaron `.form`, esquema, datos de producción ni historial; la
+integración de esta etapa no ejecutó escrituras.
+
+### 16.41 Etapa 7.29: cambio de credenciales del usuario autenticado
+
+Se inició la migración progresiva del módulo de usuarios por su operación más
+aislada: `CambiarUsuarioPropio`. La carga y actualización de la cuenta activa
+delegan ahora en `CredencialUsuarioDTO`, `CredencialUsuarioDAO`,
+`JdbcCredencialUsuarioDAO` y `CredencialUsuarioService`.
+
+Las consultas usan `PreparedStatement`. La actualización de nombre y contraseña
+se ejecuta en una transacción y sólo se confirma cuando la contraseña actual
+continúa coincidiendo en la base. Esto evita sobrescribir cambios concurrentes.
+También se valida dentro de la transacción que el nuevo nombre no pertenezca a
+otro usuario, además de conservar la restricción instalada en PostgreSQL.
+
+Se mantuvo deliberadamente el formato actual de las credenciales para no romper
+el login ni las cuentas existentes. La sustitución de contraseñas en texto por
+hashes requiere migrar coordinadamente autenticación, altas y edición
+administrativa; queda registrada como trabajo posterior y no se realizó de
+forma parcial en esta etapa.
+
+Pruebas:
+
+- las veintiocho suites unitarias quedaron en **OK**;
+  `CredencialUsuarioServiceTest` cubre lectura, cambio confirmado, usuario
+  duplicado, contraseña concurrentemente desactualizada, commit y rollback;
+- `CredencialUsuarioIntegrationTest` verificó la lectura parametrizada contra
+  el esquema instalado en `inmobiliaria_pruebas`: **OK (solo lectura)**.
+
+Resultado: 216 clases de producción y 50 clases de prueba. No se modificaron
+`.form`, esquema, datos de producción ni historial. Quedan pendientes las rutas
+administrativas de listado, alta y edición de `AbmPersonal`.
+
+### 16.42 Etapa 7.30: consultas administrativas de personal
+
+Las rutas de lectura de `AbmPersonal` fueron separadas de Swing mediante
+`PersonalUsuarioDTO`, `PersonalUsuarioDAO`, `JdbcPersonalUsuarioDAO` y
+`PersonalUsuarioService`. La verificación del rol administrativo, el listado de
+personal y la carga del registro seleccionado usan ahora `PreparedStatement` y
+transacciones JDBC.
+
+El listado conserva los roles visibles del formulario (`Empleado` y `Titular`),
+pero ahora exige `estado_persona=TRUE` y `estado_usuario=TRUE`. Esta condición
+completa la baja lógica incorporada anteriormente: un empleado desactivado deja
+de reaparecer en la grilla sin borrar su persona, usuario ni historial. La carga
+por ID aplica las mismas reglas y selecciona determinísticamente el primer
+usuario si una instalación antigua contiene más de uno para la misma persona.
+
+La comprobación de permisos continúa aceptando exclusivamente `Titular` y
+`Administrador`, e incorpora el estado activo de la persona. Ante un error de
+persistencia se deniega el permiso, preservando el criterio seguro del flujo
+anterior.
+
+Pruebas:
+
+- las veintinueve suites unitarias quedaron en **OK**;
+  `PersonalUsuarioServiceTest` verifica listado, detalle, permisos, commit y
+  validación antes de abrir conexiones;
+- `PersonalUsuarioIntegrationTest` comparó cantidades, detalle y permisos con
+  el esquema real de `inmobiliaria_pruebas`: **OK (solo lectura)**.
+
+Resultado: 221 clases de producción y 52 clases de prueba. No se modificaron
+`.form`, esquema, datos de producción ni historial. Permanecen pendientes en
+`AbmPersonal` el alta, la edición y la validación de duplicados.
+
+### 16.43 Etapa 7.31: persistencia administrativa de personal
+
+Se completaron las rutas activas de alta, edición y validación de duplicados de
+`AbmPersonal` mediante `PersonalUsuarioPersistenciaDTO`,
+`PersonalUsuarioPersistenciaDAO`, `JdbcPersonalUsuarioPersistenciaDAO` y
+`PersonalUsuarioPersistenciaService`.
+
+El alta de la persona y su usuario se ejecuta ahora en una única transacción.
+El ID se obtiene con `INSERT ... RETURNING id_persona`, eliminando la carrera de
+concurrencia que producía `obtenerUltimo`. Si falla la creación del usuario, se
+hace rollback también de la persona. La edición actualiza ambas tablas dentro de
+la misma transacción y rechaza personas o usuarios inactivos.
+
+Nombre, documento, correo, usuario y contraseña se envían mediante
+`PreparedStatement`; los apóstrofes dejan de modificar el SQL. La validación de
+persona/usuario duplicado se repite dentro de la transacción de alta y la
+edición comprueba que el nombre de usuario no pertenezca a otra persona. Se
+conservaron los roles `Empleado`/`Titular`, el tipo documental y la ciudad usados
+por el formulario legado para no alterar su comportamiento funcional.
+
+Pruebas:
+
+- las treinta suites unitarias quedaron en **OK**;
+  `PersonalUsuarioPersistenciaServiceTest` verifica alta atómica, ID retornado,
+  rollback si falla el usuario, edición conjunta, duplicados y validación previa
+  a la conexión;
+- `PersonalUsuarioPersistenciaIntegrationTest` creó y editó una persona y un
+  usuario temporales, validó un apóstrofe y el rechazo de duplicados, y eliminó
+  exclusivamente el fixture en `finally`: **OK**.
+
+Resultado: 225 clases de producción y 54 clases de prueba. Las únicas escrituras
+de integración ocurrieron en `inmobiliaria_pruebas` y fueron limpiadas. No se
+modificaron `.form`, esquema, datos de producción ni historial. `AbmPersonal`
+queda sin acceso SQL directo en sus rutas activas.
+
+### 16.44 Etapa 7.32: autenticación desacoplada
+
+`PantallaLogin` dejó de construir consultas y actualizaciones dinámicas. La
+carga del usuario recordado y el inicio de sesión delegan ahora en
+`AutenticacionDAO`, `JdbcAutenticacionDAO` y `AutenticacionService`; los datos de
+sesión se transportan mediante `SesionUsuarioDTO`.
+
+Usuario y contraseña se envían con `PreparedStatement`, por lo que caracteres
+como apóstrofes ya no alteran la consulta. La autenticación exige tanto usuario
+como persona activos, completando la protección de la baja lógica. La
+preferencia `recordar_usuario` se actualiza dentro de la misma transacción que
+valida la sesión y se revierte si la operación no puede completarse.
+
+El servicio devuelve juntos los IDs, el rol normalizado y los datos del titular
+usados por comprobantes. Se retiraron las consultas posteriores y el acceso
+directo a `ResultSet` desde Swing. Se mantuvo el formato actual de contraseñas
+para conservar compatibilidad; la migración a hashes continúa pendiente de una
+etapa coordinada que incluya todos los puntos de alta y cambio de clave.
+
+Pruebas:
+
+- las treinta y una suites unitarias quedaron en **OK**;
+  `AutenticacionServiceTest` cubre usuario recordado, login, normalización,
+  preferencia transaccional, credenciales inválidas y rollback;
+- `AutenticacionIntegrationTest` autenticó un usuario temporal con apóstrofe en
+  la clave, comprobó `recordar_usuario`, verificó el rechazo al desactivarlo y
+  eliminó el fixture en `finally`: **OK**.
+
+Resultado: 230 clases de producción y 56 clases de prueba. Las únicas escrituras
+ocurrieron en `inmobiliaria_pruebas` y fueron limpiadas. No se modificaron
+`.form`, esquema, datos de producción ni historial.
+
+### 16.45 Etapa 7.33: núcleo de lectura de inmuebles
+
+Se inició la migración progresiva de `ABMInmuebles` por su núcleo común de
+lectura. La carga de datos generales, la comprobación de dirección existente y
+la búsqueda del contrato de alquiler vigente delegan ahora en
+`InmuebleDetalleDTO`, `InmuebleDetalleDAO`, `JdbcInmuebleDetalleDAO` e
+`InmuebleDetalleService`.
+
+Todas las consultas usan `PreparedStatement`. Los valores de alquiler, venta,
+dimensión, EMOS, expensas e impuesto municipal se transportan como
+`BigDecimal`, evitando introducir nuevas conversiones monetarias con `float` en
+la capa desacoplada. Swing conserva temporalmente las conversiones requeridas
+por sus controles y por el objeto legado `Inmueble`.
+
+La selección del contrato vigente quedó determinística mediante el menor ID.
+La validación de dirección conserva la comparación sin distinguir mayúsculas,
+pero deja de concatenar el domicilio. La carga general sigue respetando los
+joins y estados existentes; no se modificó ninguna regla comercial.
+
+Pruebas:
+
+- las treinta y dos suites unitarias quedaron en **OK**;
+  `InmuebleDetalleServiceTest` cubre importes `BigDecimal`, detalle, contrato,
+  dirección con apóstrofe, commit y validación previa a la conexión;
+- `InmuebleDetalleIntegrationTest` comparó un inmueble real, sus importes, su
+  dirección y su contrato vigente con `inmobiliaria_pruebas`:
+  **OK (solo lectura)**.
+
+Resultado: 235 clases de producción y 58 clases de prueba. No se modificaron
+`.form`, esquema, datos ni historial. Permanecen pendientes la persistencia
+general del inmueble y las lecturas/escrituras específicas de cada subtipo.
+
+### 16.46 Etapa 7.34: persistencia general de inmuebles
+
+La ruta principal de `ABMInmuebles` dejó de delegar el alta y la actualización
+general al SQL concatenado de `Objetos.Inmueble`. Ahora utiliza
+`InmueblePersistenciaDTO`, `InmueblePersistenciaDAO`,
+`JdbcInmueblePersistenciaDAO` e `InmueblePersistenciaService`.
+
+El alta usa `PreparedStatement`, transporta importes mediante `BigDecimal` y
+recupera el ID con `INSERT ... RETURNING`, eliminando la comparación insegura de
+valores `MAX`. Si falla la fila general, el formulario detiene el proceso y no
+intenta insertar detalles con un identificador inválido.
+
+La actualización general y la eliminación de filas de subtipos que fueron
+desmarcados se ejecutan en una única transacción. Los nombres de tablas de
+subtipo se restringen a una lista cerrada antes de construir el SQL. Se conservó
+la regla histórica de estados: un inmueble asociado a un estado `Vigente` no se
+marca como no disponible por esta operación, y uno que vuelve desde
+`No disponible` recupera su destino comercial.
+
+Pruebas:
+
+- las treinta y tres suites unitarias quedaron en **OK**;
+  `InmueblePersistenciaServiceTest` verifica ID retornado, estados, retiro de
+  subtipos, conservación de `Vigente`, commit, rollback y validaciones;
+- `InmueblePersistenciaIntegrationTest` creó y actualizó un inmueble temporal
+  tipo `Terreno` con importes decimales y dirección con apóstrofe, comprobó sus
+  valores y eliminó el fixture en `finally`: **OK**.
+
+Resultado: 239 clases de producción y 60 clases de prueba. Las escrituras se
+limitaron a `inmobiliaria_pruebas` y fueron limpiadas. No se modificaron `.form`,
+esquema, datos de producción ni historial. Los formularios antiguos específicos
+de cada subtipo conservan temporalmente la persistencia general heredada hasta
+su migración individual.
+
+### 16.47 Etapa 7.35: detalle de casas
+
+La lectura y el guardado del subtipo `Casa` fueron centralizados en `CasaDTO`,
+`CasaDAO`, `JdbcCasaDAO` y `CasaService`. Tanto la pestaña integrada de
+`ABMInmuebles` como el formulario compatible `ABMCasa` consumen ahora la misma
+capa y dejaron de ejecutar SQL directo sobre `inmobiliaria.casa`.
+
+Los metros edificados se transportan con `BigDecimal`; cantidades y opciones se
+parametrizan con sus tipos JDBC. El guardado bloquea primero la fila general del
+inmueble, intenta actualizar el detalle y, si todavía no existe, lo inserta en
+la misma transacción. Esto evita el patrón previo `SELECT` seguido de
+`INSERT/UPDATE` y serializa altas concurrentes para un mismo inmueble.
+
+La lectura incluye tanto `observacion_casa` como la observación general para
+mantener los dos formatos utilizados históricamente por los formularios. No se
+alteraron sus validaciones, controles visuales ni archivos `.form`.
+
+Pruebas:
+
+- las treinta y cuatro suites unitarias quedaron en **OK**;
+  `CasaServiceTest` verifica lectura, alta por upsert, actualización, bloqueo,
+  commit, rollback y validación previa a conectarse;
+- `CasaIntegrationTest` creó un inmueble y su casa temporal, validó importes y
+  apóstrofes, actualizó el detalle, volvió a leerlo y eliminó ambas filas en
+  `finally`: **OK**.
+
+Resultado: 243 clases de producción y 62 clases de prueba. Las escrituras se
+limitaron a `inmobiliaria_pruebas` y fueron limpiadas. No se modificaron esquema,
+datos de producción, historial ni formularios NetBeans.
+
+### 16.48 Etapa 7.36: detalle de galpones
+
+La lectura y persistencia de `Galpón` fueron centralizadas en `GalponDTO`,
+`GalponDAO`, `JdbcGalponDAO` y `GalponService`. `ABMInmuebles` y `ABMGalpon`
+comparten ahora la misma implementación y no ejecutan SQL directo sobre la tabla
+`galpon`.
+
+El guardado usa parámetros tipados y un upsert transaccional: bloquea el
+inmueble, actualiza el detalle existente o lo inserta si falta. Capacidad,
+superficie edificada, baños, oficinas y observaciones se validan antes de abrir
+la transacción. Se conservó la observación general que utiliza el formulario
+antiguo y `observacion_galpon` utilizada por el formulario integrado.
+
+Las treinta y cinco suites unitarias quedaron en **OK**.
+`GalponIntegrationTest` creó un inmueble y galpón temporales, validó alta,
+lectura y actualización, y eliminó ambas filas: **OK**.
+
+Resultado: 247 clases de producción y 64 clases de prueba. Las escrituras se
+limitaron a `inmobiliaria_pruebas` y fueron limpiadas. No se modificaron `.form`,
+esquema, producción ni historial.
+
+### 16.49 Etapa 7.37: detalle de cocheras
+
+La lectura y persistencia del subtipo `Cochera` fueron centralizadas en
+`CocheraDTO`, `CocheraDAO`, `JdbcCocheraDAO` y `CocheraService`.
+`ABMInmuebles` y `ABMCochera` utilizan ahora esa capa común y dejaron de ejecutar
+SQL directo sobre `inmobiliaria.cochera`.
+
+El guardado usa `PreparedStatement` y un upsert transaccional: bloquea primero
+la fila general del inmueble, actualiza el detalle existente o lo inserta si
+todavía no existe. Capacidad total y techada, baños, oficinas y pisos se validan
+como cantidades no negativas antes de abrir la transacción. Se conservaron la
+observación específica y la observación general empleadas por los dos
+formularios, sin cambiar sus controles ni archivos `.form`.
+
+Las treinta y seis suites unitarias quedaron en **OK**.
+`CocheraIntegrationTest` creó un inmueble y una cochera temporales, verificó el
+alta, la lectura y la actualización —incluyendo texto con apóstrofe— y eliminó
+ambas filas en `finally`: **OK**.
+
+Resultado: 251 clases de producción y 66 clases de prueba. Las escrituras se
+limitaron a `inmobiliaria_pruebas` y fueron limpiadas. No se modificaron `.form`,
+esquema, datos de producción, historial ni reglas contables.
+
+### 16.50 Etapa 7.38: detalle de departamentos
+
+La lectura y persistencia del subtipo `Departamento` fueron centralizadas en
+`DepartamentoDTO`, `DepartamentoDAO`, `JdbcDepartamentoDAO` y
+`DepartamentoService`. Tanto `ABMInmuebles` como el formulario compatible
+`ABMDepto` consumen ahora esta capa y dejaron de ejecutar SQL directo sobre
+`inmobiliaria.departamento`.
+
+Superficie edificada y expensas se transportan con `BigDecimal`. El guardado
+utiliza `PreparedStatement`, bloquea la fila general del inmueble y realiza la
+actualización o inserción del detalle dentro de una transacción. También valida
+las cantidades no negativas y exige el identificador textual del departamento.
+
+Se preservó deliberadamente la diferencia histórica entre formularios:
+`ABMDepto` permite modificar expensas, mientras que `ABMInmuebles`, que no
+presenta ese campo, conserva el importe ya almacenado en vez de sobrescribirlo.
+No se cambiaron controles visuales ni archivos `.form`.
+
+Las treinta y siete suites unitarias quedaron en **OK**.
+`DepartamentoIntegrationTest` creó un inmueble y departamento temporales con
+decimales y apóstrofe, verificó alta y actualización, confirmó la conservación
+de expensas al editar sin ese dato y eliminó ambas filas: **OK**.
+
+Resultado: 255 clases de producción y 68 clases de prueba. Las escrituras se
+limitaron a `inmobiliaria_pruebas` y fueron limpiadas. No se modificaron esquema,
+datos de producción, historial, reglas contables ni formularios NetBeans.
+
+### 16.51 Etapa 7.39: detalle de locales
+
+La lectura y persistencia del subtipo `Local` fueron centralizadas en
+`LocalDTO`, `LocalDAO`, `JdbcLocalDAO` y `LocalService`. `ABMInmuebles` y
+`ABMLocal` comparten ahora esa capa y ya no ejecutan SQL directo sobre
+`inmobiliaria.local`.
+
+Superficie edificada y expensas se transportan mediante `BigDecimal`. El
+guardado utiliza `PreparedStatement`, bloquea el inmueble y ejecuta el upsert del
+detalle dentro de una transacción. Se validan importes y cantidades antes de
+abrirla, y se parametrizan calefacción, opciones y observaciones.
+
+Se conservó el comportamiento histórico de las expensas: el formulario
+específico puede editarlas, mientras que el formulario integrado, que no muestra
+ese campo, mantiene el importe almacenado. No se modificaron controles ni
+archivos `.form`.
+
+Las treinta y ocho suites unitarias quedaron en **OK**.
+`LocalIntegrationTest` creó un inmueble y local temporales, verificó decimales,
+texto con apóstrofe, actualización y conservación de expensas, y eliminó ambas
+filas: **OK**.
+
+Resultado: 259 clases de producción y 70 clases de prueba. Las escrituras se
+limitaron a `inmobiliaria_pruebas` y fueron limpiadas. No se modificaron esquema,
+producción, historial, reglas contables ni formularios NetBeans.
+
+### 16.52 Etapa 7.40: detalle de campos
+
+La lectura y persistencia del subtipo `Campo` fueron centralizadas en
+`CampoDTO`, `CampoDAO`, `JdbcCampoDAO` y `CampoService`. `ABMInmuebles` y
+`ABMCampo` utilizan ahora la misma capa y dejaron de ejecutar SQL directo sobre
+`inmobiliaria.campo`.
+
+Las superficies agrícola y ganadera se transportan mediante `BigDecimal`; las
+cantidades de galpones, silos, corrales y bretes permanecen enteras. El guardado
+usa `PreparedStatement`, bloquea la fila general y realiza el upsert dentro de
+una transacción. Tipo, alambrado y observaciones también se parametrizan.
+
+Se mantuvieron las observaciones específica y general que usan respectivamente
+el formulario integrado y el formulario compatible. No se modificaron sus
+controles ni archivos `.form`.
+
+Las treinta y nueve suites unitarias quedaron en **OK**.
+`CampoIntegrationTest` creó un inmueble y campo temporales, verificó superficies
+decimales, texto con apóstrofe y actualización, y eliminó ambas filas: **OK**.
+
+Resultado: 263 clases de producción y 72 clases de prueba. Las escrituras se
+limitaron a `inmobiliaria_pruebas` y fueron limpiadas. No se modificaron esquema,
+producción, historial, reglas contables ni formularios NetBeans.
+
+### 16.53 Etapa 7.41: persistencia compatible y Terreno
+
+La auditoría confirmó que `Terreno` no posee una tabla de detalle ni controles
+específicos: se representa exclusivamente como tipo en la fila general de
+`inmueble`. Por esa razón no se creó un DAO artificial ni se asumió una tabla a
+partir del script de esquema.
+
+Se eliminó, en cambio, la persistencia SQL concatenada que aún conservaba
+`Objetos.Inmueble` y que era utilizada por los seis formularios específicos.
+Altas y actualizaciones generales pasan ahora por
+`InmueblePersistenciaService`, `JdbcInmueblePersistenciaDAO`, parámetros
+tipados y transacciones. Los importes se convierten a `BigDecimal` en el límite
+de compatibilidad con el objeto heredado.
+
+La actualización compatible se separó de la sincronización explícita de tipos:
+editar un detalle desde un formulario antiguo actualiza la fila general sin
+eliminar otras filas de subtipo que puedan coexistir. El método público heredado
+`acomodarTipos` conserva su firma, pero delega la sincronización segura al
+Service y a la lista cerrada de tablas del DAO.
+
+Las treinta y nueve suites unitarias quedaron en **OK**.
+`InmueblePersistenciaIntegrationTest` validó nuevamente alta y actualización de
+un Terreno temporal con importes decimales y apóstrofe, y eliminó el fixture:
+**OK**.
+
+Resultado: 263 clases de producción y 72 clases de prueba. No queda SQL general
+directo en `Objetos.Inmueble` ni `ABMInmuebles`; no se modificaron `.form`,
+esquema, producción, historial ni reglas contables.
+
+### 16.54 Etapa 7.42: sectores en búsqueda avanzada
+
+La carga del selector de sectores de `BusquedaAvanzada` dejó de ejecutar una
+consulta directa y consumir un `ResultSet`. El formulario reutiliza ahora
+`SectorService`, `JdbcSectorDAO` y `SectorDTO`, manteniendo la opción histórica
+`Indiferente` y el mismo contenido visible.
+
+Esta etapa separó deliberadamente la lectura auxiliar del armado de la búsqueda
+avanzada. El filtro principal todavía produce fragmentos SQL dinámicos y deberá
+migrarse como una unidad completa a un DTO de criterios y un DAO parametrizado;
+no se hicieron sustituciones parciales que pudieran cambiar su semántica.
+
+Las treinta y nueve suites unitarias quedaron en **OK** y
+`SectorIntegrationTest` confirmó la lectura contra `inmobiliaria_pruebas` en
+modo solo lectura: **OK**.
+
+Resultado: se mantienen 263 clases de producción y 72 clases de prueba. No se
+modificaron `.form`, datos, esquema, historial ni reglas contables.

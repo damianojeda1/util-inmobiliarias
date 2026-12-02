@@ -3,9 +3,18 @@ package Listados;
 import Datos.Procedimientos;
 import Objetos.Tripla;
 import ProcedimientosSQL.SqlMetodo;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
+import inmobiliaria.servicio.dao.jdbc.JdbcServicioComprobanteDAO;
+import inmobiliaria.servicio.dto.ComprobanteServiciosDTO;
+import inmobiliaria.servicio.service.ServicioComprobanteException;
+import inmobiliaria.servicio.service.ServicioComprobanteService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.ImageIcon;
@@ -13,6 +22,10 @@ import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
 
 public class PresentacionServicios extends javax.swing.JFrame {
+    private final ServicioComprobanteService servicioService=new ServicioComprobanteService(
+            new JdbcServicioComprobanteDAO(),new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private List<ComprobanteServiciosDTO> comprobantes=new ArrayList<ComprobanteServiciosDTO>();
+    private static final DateTimeFormatter DATE_FORMAT=DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public PresentacionServicios() {
         initComponents();
@@ -32,58 +45,24 @@ public class PresentacionServicios extends javax.swing.JFrame {
         javax.swing.table.DefaultTableModel modelo = (javax.swing.table.DefaultTableModel) tblComprobantes.getModel();         
         while(modelo.getRowCount()>0)modelo.removeRow(0);              
         
-        ResultSet rs = SqlMetodo.runQuery(
-            " SELECT id_comprobantealquiler as id, fecha_comprobantealquiler as fecha, inq.razonsocial_persona as nombreInq\n" +
-            "      , tipo_comprobantealquiler as tipo, nro_comprobantealquiler as nro, total_comprobantealquiler as total \n" +
-            "      , prop.razonsocial_persona as nombreProp\n" +
-            "   FROM inmobiliaria.comprobantealquiler       \n" +
-            "   INNER JOIN inmobiliaria.contratoalquiler on id_contratoalquiler_comprobantealquiler = id_contratoalquiler\n" +
-            "   INNER JOIN inmobiliaria.persona inq on id_inquilino_contratoalquiler = inq.id_persona\n" +
-            "   INNER JOIN inmobiliaria.inmueble on id_inmueble_contratoalquiler = id_inmueble\n" +
-            "   INNER JOIN inmobiliaria.persona prop on id_propietario_inmueble = prop.id_persona \n" +
-            "   WHERE estado_comprobantealquiler <> 'Anulado' AND id_contratoalquiler_comprobantealquiler="+idContrato+" \n" +
-            "     AND (SELECT COUNT(*) \n" +
-            "           FROM inmobiliaria.serviciocomprobante \n" +
-            "           WHERE estado_serviciocomprobante > -1 \n" +
-            "             AND id_comprobante_serviciocomprobante = id_comprobantealquiler) > 0\n" +
-            " ORDER BY fecha DESC");
         try {
-            while(rs.next()){
-                modelo.setNumRows(tblComprobantes.getModel().getRowCount() + 1);
-                tblComprobantes.setModel(modelo);
-                tblComprobantes.setValueAt(new Tripla(rs.getInt("id"), rs.getString("tipo"), new SimpleDateFormat("dd/MM/yyyy").format(rs.getDate("fecha"))), tblComprobantes.getModel().getRowCount()-1, 0);
-                tblComprobantes.setValueAt(rs.getString("tipo")+"  0001-"+Procedimientos.completaConCero(rs.getString("nro"), 8), tblComprobantes.getModel().getRowCount()-1, 1);
-                tblComprobantes.setValueAt(servicios(rs.getInt("id")), tblComprobantes.getModel().getRowCount()-1, 2); 
+            comprobantes=servicioService.listar(idContrato);
+            for(ComprobanteServiciosDTO comprobante:comprobantes){
+                modelo.addRow(new Object[]{new Tripla(comprobante.getIdComprobante(),comprobante.getTipo(),comprobante.getFecha()==null?"":DATE_FORMAT.format(comprobante.getFecha())),comprobante.getTipo()+"  0001-"+Procedimientos.completaConCero(Integer.toString(comprobante.getNumero()),8),new Tripla(comprobante.getCantidadPendiente(),null,comprobante.getResumen())});
             }
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            Datos.Procedimientos.escribirEnLog("PANTALLAPRINCIPAL - 1072 -"+ex.toString());
+            limpiarChecks();
+        } catch (ServicioComprobanteException ex) {
+            Datos.Procedimientos.escribirEnLog("Error al listar servicios: "+ex);
+            JOptionPane.showMessageDialog(this,ex.getMessage(),"Servicios",JOptionPane.WARNING_MESSAGE);
         } 
     }
     
     private Tripla servicios(int id){
-        try {
-            ResultSet rs = SqlMetodo.runQuery("SELECT detalle_servicio, estado_serviciocomprobante, id_servicio_serviciocomprobante \n"
-                    + " FROM inmobiliaria.servicio \n"
-                    + " INNER JOIN inmobiliaria.serviciocomprobante ON id_servicio_serviciocomprobante = id_servicio\n"
-                    + " WHERE id_comprobante_serviciocomprobante ="+id);
-            String serv = "";
-            int cant=0;
-            while (rs.next()){
-                serv += rs.getString("detalle_servicio")+":"+(rs.getInt("estado_serviciocomprobante")==0 ? "DEBE" : "OK")+"  ";
-                switch (rs.getInt("id_servicio_serviciocomprobante")){
-                    case 1: chkMunicipal.setSelected(rs.getInt("estado_serviciocomprobante")==1); break;
-                    case 2: chkEmos.setSelected(rs.getInt("estado_serviciocomprobante")==1); break;
-                    case 3: chkExpensas.setSelected(rs.getInt("estado_serviciocomprobante")==1); break;
-                }
-                cant += rs.getInt("estado_serviciocomprobante")==0 ? 1 : 0;
-            }
-            return new Tripla(cant, null, serv);
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return null;
-        }
+        for(ComprobanteServiciosDTO c:comprobantes)if(c.getIdComprobante()==id){chkMunicipal.setSelected(c.estado(1));chkEmos.setSelected(c.estado(2));chkExpensas.setSelected(c.estado(3));return new Tripla(c.getCantidadPendiente(),null,c.getResumen());}
+        limpiarChecks();return null;
     }
+
+    private void limpiarChecks(){chkMunicipal.setSelected(false);chkEmos.setSelected(false);chkExpensas.setSelected(false);}
 
     @SuppressWarnings("unchecked")
     // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
@@ -204,21 +183,8 @@ public class PresentacionServicios extends javax.swing.JFrame {
         int fila = tblComprobantes.getSelectedRow();
         if (fila > -1){            
             int id = (Integer) (((Tripla) tblComprobantes.getValueAt(tblComprobantes.getSelectedRow(), 0)).getPrimero());
-            SqlMetodo.runQuery("UPDATE inmobiliaria.serviciocomprobante "
-                + " SET estado_serviciocomprobante="+(chkMunicipal.isSelected()? 1 : 0)
-                + " WHERE id_servicio_serviciocomprobante=1"
-                + "     AND id_comprobante_serviciocomprobante="+id);
-            SqlMetodo.runQuery("UPDATE inmobiliaria.serviciocomprobante "
-                + " SET estado_serviciocomprobante="+(chkEmos.isSelected()? 1 : 0)
-                + " WHERE id_servicio_serviciocomprobante=2"
-                + "     AND id_comprobante_serviciocomprobante="+id);
-            SqlMetodo.runQuery("UPDATE inmobiliaria.serviciocomprobante "
-                + " SET estado_serviciocomprobante="+(chkExpensas.isSelected()? 1 : 0)
-                + " WHERE id_servicio_serviciocomprobante=3"
-                + "     AND id_comprobante_serviciocomprobante="+id);
-            JOptionPane.showMessageDialog(this, "Presentacion de servicios actualizada");
-            llenarTabla();
-            Datos.Instancias.getInstance().listaContratos.llenarTablaContratosA();
+            try{servicioService.actualizar(id,chkMunicipal.isSelected(),chkEmos.isSelected(),chkExpensas.isSelected());JOptionPane.showMessageDialog(this,"Presentacion de servicios actualizada");llenarTabla();Datos.Instancias.getInstance().listaContratos.llenarTablaContratosA();}
+            catch(ServicioComprobanteException ex){JOptionPane.showMessageDialog(this,ex.getMessage(),"Servicios",JOptionPane.WARNING_MESSAGE);}
         }
     }//GEN-LAST:event_btnServiciosMousePressed
 

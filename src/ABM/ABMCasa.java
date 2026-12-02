@@ -6,7 +6,6 @@
 package ABM;
 
 import Objetos.Tripla;
-import java.sql.ResultSet;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -17,6 +16,7 @@ import javax.swing.JOptionPane;
 public class ABMCasa extends javax.swing.JFrame {
     Objetos.Inmueble inm;
     boolean editando;
+    private final inmobiliaria.inmueble.service.CasaService casaService = new inmobiliaria.inmueble.service.CasaService(new inmobiliaria.inmueble.dao.jdbc.JdbcCasaDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     /**
      * Creates new form ABMCasa
      */
@@ -482,24 +482,7 @@ public class ABMCasa extends javax.swing.JFrame {
             inm.actualizarDB();
         }
         if (this.inm.getId()>-1){            
-            try {
-                ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Casa' FROM inmobiliaria.casa WHERE id_inmueble_casa = "+inm.getId());
-                boolean actualizar = editando && rs.next();
-                if (actualizar){
-                    ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.casa\n" +
-                    "   SET edificado_casa="+this.tfEdificado.getText()+", banos_casa="+this.tfBano.getText()+", ambientes_casa="+this.tfAmbientes.getText()+", \n" +
-                    "       dormitorios_casa="+this.tfDorm.getText()+", patio_casa="+this.rbtnPatioS.isSelected()+", garaje_casa="+this.tfGaraje.getText()+", asador_casa="+this.rbtnAsaS.isSelected()+", \n" +
-                    "       nropisos_casa="+this.tfPisos.getText()+", pileta_casa="+this.rbtnPileS.isSelected()+", quincho_casa="+this.rbtnQuinS.isSelected()+"\n" +
-                    " WHERE id_inmueble_casa="+inm.getId()+";");
-                } else {
-                    ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.casa(\n" +
-                    "            edificado_casa, banos_casa, ambientes_casa, dormitorios_casa, \n" +
-                    "            patio_casa, garaje_casa, asador_casa, nropisos_casa, pileta_casa, \n" +
-                    "            quincho_casa, id_inmueble_casa)\n" +
-                    "    VALUES ("+this.tfEdificado.getText()+", "+this.tfBano.getText()+", "+this.tfAmbientes.getText()+","+this.tfDorm.getText()+", \n" +
-                    "            "+this.rbtnPatioS.isSelected()+", "+this.tfGaraje.getText()+", "+this.rbtnAsaS.isSelected()+", "+this.tfPisos.getText()+", "+this.rbtnPileS.isSelected()+", \n" +
-                    "            "+this.rbtnQuinS.isSelected()+", "+this.inm.getId()+");");
-                } 
+            try {casaService.guardar(new inmobiliaria.inmueble.dto.CasaDTO(inm.getId(),new java.math.BigDecimal(tfEdificado.getText()),Integer.parseInt(tfBano.getText()),Integer.parseInt(tfAmbientes.getText()),Integer.parseInt(tfDorm.getText()),rbtnPatioS.isSelected(),Integer.parseInt(tfGaraje.getText()),rbtnAsaS.isSelected(),Integer.parseInt(tfPisos.getText()),rbtnPileS.isSelected(),rbtnQuinS.isSelected(),taObs.getText(),inm.getObservacion()));
             } catch(Exception ex){
                 Datos.Procedimientos.escribirEnLog("Error en linea 505 metodo continuar() en la clase ABMCasa.java: "+ex);
             }
@@ -513,36 +496,28 @@ public class ABMCasa extends javax.swing.JFrame {
     
     //BLOQUE DE EDICION
     private boolean extraerCasa(){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_casa, edificado_casa, banos_casa, ambientes_casa, dormitorios_casa, \n" +
-        "       patio_casa, garaje_casa, asador_casa, nropisos_casa, pileta_casa, \n" +
-        "       quincho_casa, id_inmueble_casa, observacion_inmueble\n" +
-        " FROM inmobiliaria.casa INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_casa WHERE id_inmueble_casa="+this.inm.getId()+";");
         try {
-            if (rs.next()){
-                if (!rs.getString("observacion_inmueble").isEmpty()){
-                    String [] obs = rs.getString("observacion_inmueble").split("Casa: ");
+            inmobiliaria.inmueble.dto.CasaDTO casa=casaService.buscar(inm.getId());
+            if (casa!=null){
+                if (casa.getObservacionInmueble()!=null&&!casa.getObservacionInmueble().isEmpty()){
+                    String [] obs = casa.getObservacionInmueble().split("Casa: ");
                     if (obs.length>1)
                         taObs.setText(obs[1].split("-")[0]);
                 }
-                this.tfEdificado.setText(String.valueOf(rs.getInt("edificado_casa")));
-                this.tfAmbientes.setText(rs.getString("ambientes_casa"));
-                this.tfDorm.setText(rs.getString("dormitorios_casa"));
-                this.tfBano.setText(rs.getString("banos_casa"));
-                this.tfGaraje.setText(rs.getString("garaje_casa"));
-                this.tfPisos.setText(rs.getString("nropisos_casa"));
-                if (rs.getBoolean("asador_casa"))
+                this.tfEdificado.setText(casa.getEdificado().toPlainString());this.tfAmbientes.setText(String.valueOf(casa.getAmbientes()));this.tfDorm.setText(String.valueOf(casa.getDormitorios()));this.tfBano.setText(String.valueOf(casa.getBanos()));this.tfGaraje.setText(String.valueOf(casa.getGaraje()));this.tfPisos.setText(String.valueOf(casa.getPisos()));
+                if (casa.isAsador())
                     this.rbtnAsaS.setSelected(true);
                 else
                     this.rbtnAsaN.setSelected(true);
-                if (rs.getBoolean("patio_casa"))
+                if (casa.isPatio())
                     this.rbtnPatioS.setSelected(true);
                 else
                     this.rbtnPatioN.setSelected(true);
-                if (rs.getBoolean("pileta_casa"))
+                if (casa.isPileta())
                     this.rbtnPileS.setSelected(true);
                 else
                     this.rbtnPileN.setSelected(true);
-                if (rs.getBoolean("quincho_casa"))
+                if (casa.isQuincho())
                     this.rbtnQuinS.setSelected(true);
                 else
                     this.rbtnQuinN.setSelected(true);

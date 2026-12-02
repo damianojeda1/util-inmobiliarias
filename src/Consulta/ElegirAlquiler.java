@@ -1,12 +1,13 @@
 package Consulta;
 
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.LinkedList;
-import javax.swing.DefaultListModel;
-import javax.swing.JFrame;
+import inmobiliaria.contrato.dao.jdbc.JdbcSelectorAlquilerDAO;
+import inmobiliaria.contrato.dto.AlquilerSeleccionDTO;
+import inmobiliaria.contrato.service.ContratoAlquilerException;
+import inmobiliaria.contrato.service.SelectorAlquilerService;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
+import java.util.List;
 import javax.swing.JOptionPane;
 
 
@@ -14,6 +15,9 @@ public class ElegirAlquiler extends javax.swing.JDialog {
 
     public Tripla seleccionado;
     public int tipo; //1:Alquileres 2:Liquidaciones
+    private final SelectorAlquilerService selectorAlquilerService =
+            new SelectorAlquilerService(new JdbcSelectorAlquilerDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
     
     public ElegirAlquiler(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
@@ -159,67 +163,37 @@ public class ElegirAlquiler extends javax.swing.JDialog {
      
 
     public void listarAlquileres(){
-        javax.swing.table.DefaultTableModel model = (javax.swing.table.DefaultTableModel) tblAlquileres.getModel();        
-        while(model.getRowCount()>0) model.removeRow(0);   
-        SqlMetodo sql = new SqlMetodo();
-
-        ResultSet rs = SqlMetodo.runQuery("(SELECT id_contratoalquiler, direccion_inmueble, razonsocial_persona FROM inmobiliaria.contratoalquiler  INNER JOIN inmobiliaria.persona ON id_persona = id_inquilino_contratoalquiler\n" +
-                                        " INNER JOIN inmobiliaria.inmueble ON id_inmueble = id_inmueble_contratoalquiler\n" +
-                                        " WHERE  (razonsocial_persona ILIKE '%"+tfAlquiler.getText()+"%' OR direccion_inmueble ILIKE '%"+tfAlquiler.getText()+"%') AND estado_contratoalquiler='Vigente' ORDER BY razonsocial_persona)\n" +
-                                        " UNION\n" +
-                                        " (SELECT id_contratoalquiler_inquilinosadicionales, direccion_inmueble, razonsocial_persona FROM inmobiliaria.inquilinosadicionales\n" +
-                                        "INNER JOIN inmobiliaria.persona ON id_persona = id_inquilino_inquilinosadicionales\n" +
-                                        "INNER JOIN inmobiliaria.contratoalquiler ON id_contratoalquiler = id_contratoalquiler_inquilinosadicionales \n" +
-                                        "INNER JOIN inmobiliaria.inmueble ON id_inmueble = id_inmueble_contratoalquiler\n" +
-                                        "WHERE  (razonsocial_persona ILIKE '%"+tfAlquiler.getText()+"%' OR direccion_inmueble ILIKE '%"+tfAlquiler.getText()+"%') AND estado_contratoalquiler='Vigente' ORDER BY razonsocial_persona);");
-        int i=0;
         try {
-              while (rs.next()){
-                  model.setNumRows(i+1);
-                  tblAlquileres.setModel(model);
-                  Tripla t = new Tripla(rs.getInt("id_contratoalquiler"), rs.getString("direccion_inmueble"), rs.getString("razonsocial_persona"));
-                  tblAlquileres.setValueAt(t, i, 0);
-                  tblAlquileres.setValueAt(rs.getString("direccion_inmueble"), i, 1);
-
-                  i++;
-              }
-        } catch (SQLException ex) {
-              JFrame frame= new JFrame();
-              JOptionPane.showMessageDialog(frame,"Error al listar los inmuebles.","",JOptionPane.WARNING_MESSAGE);
-              Datos.Procedimientos.escribirEnLog("Error al listar los inmuebles linea 71: "+ex);
+            mostrar(selectorAlquilerService.listar(tfAlquiler.getText(), false));
+        } catch (ContratoAlquilerException ex) {
+            informarError(ex);
         }
     }  
 
     public void listarLiquidaciones(){
-        javax.swing.table.DefaultTableModel model = (javax.swing.table.DefaultTableModel) tblAlquileres.getModel();        
-        while(model.getRowCount()>0) model.removeRow(0);   
-        SqlMetodo sql = new SqlMetodo();
-
-        ResultSet rs = SqlMetodo.runQuery(
-                " SELECT id_contratoalquiler, direccion_inmueble, razonsocial_persona " +
-                " FROM inmobiliaria.contratoalquiler " +
-                " INNER JOIN inmobiliaria.persona ON id_persona = id_inquilino_contratoalquiler\n" +
-                " INNER JOIN inmobiliaria.inmueble ON id_inmueble = id_inmueble_contratoalquiler\n" +
-                " WHERE (razonsocial_persona ILIKE '%"+tfAlquiler.getText()+"%' OR direccion_inmueble ILIKE '%"+tfAlquiler.getText()+"%') AND " +
-                " (SELECT COUNT(*) FROM inmobiliaria.comprobantealquiler WHERE id_contratoalquiler_comprobantealquiler=id_contratoalquiler AND tipo_comprobantealquiler='Recibo de Alquiler' AND estado_comprobantealquiler='Aprobado' AND id_comprobante_liquidacion=0)>0 " +
-                " ORDER BY razonsocial_persona\n");
-        int i=0;
         try {
-              while (rs.next()){
-                  model.setNumRows(i+1);
-                  tblAlquileres.setModel(model);
-                  Tripla t = new Tripla(rs.getInt("id_contratoalquiler"), rs.getString("direccion_inmueble"), rs.getString("razonsocial_persona"));
-                  tblAlquileres.setValueAt(t, i, 0);
-                  tblAlquileres.setValueAt(rs.getString("direccion_inmueble"), i, 1);
-
-                  i++;
-              }
-        } catch (SQLException ex) {
-              JFrame frame= new JFrame();
-              JOptionPane.showMessageDialog(frame,"Error al listar los inmuebles.","",JOptionPane.WARNING_MESSAGE);
-              Datos.Procedimientos.escribirEnLog("Error al listar los inmuebles linea 71: "+ex);
+            mostrar(selectorAlquilerService.listar(tfAlquiler.getText(), true));
+        } catch (ContratoAlquilerException ex) {
+            informarError(ex);
         }
-    }  
+    }
+
+    private void mostrar(List<AlquilerSeleccionDTO> alquileres) {
+        javax.swing.table.DefaultTableModel model =
+                (javax.swing.table.DefaultTableModel) tblAlquileres.getModel();
+        model.setRowCount(0);
+        for (AlquilerSeleccionDTO alquiler : alquileres) {
+            Tripla item = new Tripla(alquiler.getContratoId(), alquiler.getDireccion(),
+                    alquiler.getInquilino());
+            model.addRow(new Object[] {item, alquiler.getDireccion()});
+        }
+    }
+
+    private void informarError(ContratoAlquilerException ex) {
+        JOptionPane.showMessageDialog(this, ex.getMessage(), "Alquileres",
+                JOptionPane.WARNING_MESSAGE);
+        Datos.Procedimientos.escribirEnLog("Error al listar alquileres: " + ex);
+    }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JScrollPane jScrollPane2;

@@ -1,10 +1,8 @@
 package ABM;
 
 import Datos.Instancias;
-import static Datos.Procedimientos.obtenerUltimo;
 import Objetos.Tripla;
 import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
 import java.util.LinkedList;
 import javax.swing.ImageIcon;
 import javax.swing.JFrame;
@@ -12,6 +10,14 @@ import javax.swing.JOptionPane;
 
 
 public class ABMInmuebles extends javax.swing.JFrame {
+    private final inmobiliaria.inmueble.service.InmuebleDetalleService inmuebleDetalleService = new inmobiliaria.inmueble.service.InmuebleDetalleService(new inmobiliaria.inmueble.dao.jdbc.JdbcInmuebleDetalleDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+    private final inmobiliaria.inmueble.service.InmueblePersistenciaService inmueblePersistenciaService = new inmobiliaria.inmueble.service.InmueblePersistenciaService(new inmobiliaria.inmueble.dao.jdbc.JdbcInmueblePersistenciaDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+    private final inmobiliaria.inmueble.service.CasaService casaService = new inmobiliaria.inmueble.service.CasaService(new inmobiliaria.inmueble.dao.jdbc.JdbcCasaDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+    private final inmobiliaria.inmueble.service.GalponService galponService = new inmobiliaria.inmueble.service.GalponService(new inmobiliaria.inmueble.dao.jdbc.JdbcGalponDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+    private final inmobiliaria.inmueble.service.CocheraService cocheraService = new inmobiliaria.inmueble.service.CocheraService(new inmobiliaria.inmueble.dao.jdbc.JdbcCocheraDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+    private final inmobiliaria.inmueble.service.DepartamentoService departamentoService = new inmobiliaria.inmueble.service.DepartamentoService(new inmobiliaria.inmueble.dao.jdbc.JdbcDepartamentoDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+    private final inmobiliaria.inmueble.service.LocalService localService = new inmobiliaria.inmueble.service.LocalService(new inmobiliaria.inmueble.dao.jdbc.JdbcLocalDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+    private final inmobiliaria.inmueble.service.CampoService campoService = new inmobiliaria.inmueble.service.CampoService(new inmobiliaria.inmueble.dao.jdbc.JdbcCampoDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     boolean editando = false;
     String idInmueble = "-1";
     String estadoInm = "Nuevo";
@@ -2235,7 +2241,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
         if (idContrato>0){
             if (Datos.Instancias.getInstance().abmContratoA == null)
                 Datos.Instancias.getInstance().abmContratoA = new ABM.ABMContratoA();
-            Datos.Instancias.getInstance().abmContratoA.editar(idContrato);
+            Datos.Instancias.getInstance().abmContratoA.editarPorId(idContrato);
             this.dispose();
         } else {
             JOptionPane.showMessageDialog(this, "El inmueble no posee un contrato vigente asociado");
@@ -2406,23 +2412,20 @@ public class ABMInmuebles extends javax.swing.JFrame {
         // no se si estaba inicializado true o false, o toque los ifs para ver si funcionaba y no -.-
         boolean disponible = true;
         if (inm.getId()==-1){
-            ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_inmueble, tipo_inmueble "
-                + "FROM inmobiliaria.inmueble WHERE UPPER(direccion_inmueble)=UPPER('"+this.tfDireccion.getText()+"')");
             try {
-                if (rs.next()){
+                if (inmuebleDetalleService.existeDireccion(this.tfDireccion.getText())){
                     if (chkDepto.isSelected()){
                         disponible = true;
                     }else{
                         disponible = false;
                     }
                 }     
-            } catch (Exception ex){
+            } catch (inmobiliaria.inmueble.service.InmuebleDetalleException ex){
                 Datos.Procedimientos.escribirEnLog("Error en linea 801 metodo continuar en la clase ABMInmueble.java: "+ex);
             }
         }
         //Si esta editando, eliminar los tipos que se sacaron y agregar los nuevos
         if (editando){
-            inm.acomodarTipos();
             disponible = true;
         } else if (!disponible) {
             JOptionPane.showMessageDialog(this, "No se puede insertar, la dirección ingresada ya esta cargada con otro inmueble");
@@ -2483,11 +2486,15 @@ public class ABMInmuebles extends javax.swing.JFrame {
         }
         if (disponible){
             inm.setObservacion(observaciones);
-            if (inm.getId()==-1){
-                inm.insertarInmueble();
-            } else {
-                inm.actualizarDB();
-            }           
+            try {
+                inmobiliaria.inmueble.dto.InmueblePersistenciaDTO datos=datosPersistencia(inm);
+                if (inm.getId()==-1) inm.setId(inmueblePersistenciaService.crear(datos));
+                else inmueblePersistenciaService.actualizar(datos);
+            } catch (inmobiliaria.inmueble.service.InmuebleDetalleException ex) {
+                Datos.Procedimientos.escribirEnLog("Error persistiendo inmueble general: "+ex);
+                JOptionPane.showMessageDialog(this,ex.getMessage());
+                return;
+            }
             for (int i=0; i<inm.getTipos().size(); i++){
                 //NUEVO
                 if (inm.getTipos().get(i).equals("Casa")){
@@ -2514,21 +2521,20 @@ public class ABMInmuebles extends javax.swing.JFrame {
             this.dispose();
         }
     }      
+
+    private inmobiliaria.inmueble.dto.InmueblePersistenciaDTO datosPersistencia(Objetos.Inmueble inm){
+        StringBuilder tipo=new StringBuilder();for(int i=0;i<inm.getTipos().size();i++){if(i>0)tipo.append(" - ");tipo.append(inm.getTipos().get(i));}
+        java.util.List<String> tipos=new java.util.ArrayList<String>(inm.getTipos());
+        return new inmobiliaria.inmueble.dto.InmueblePersistenciaDTO(inm.getId(),decimal(inm.getMontoAlquiler()),decimal(inm.getMontoVenta()),inm.getDireccion(),inm.getObservacion(),decimal(inm.getDimension()),inm.getSector(),inm.getTipoContrato(),inm.isGas(),inm.isAgua(),inm.isCloaca(),inm.isTelefono(),inm.isPavimento(),inm.isLuz(),inm.getIdPropietario(),inm.getIdCiudad(),tipo.toString(),decimal(inm.getMontoEMOS()),decimal(inm.getMontoExpensas()),decimal(inm.getMontoMunicipal()),inm.isDisponible(),inm.getEstadoActual(),tipos);
+    }
+    private java.math.BigDecimal decimal(float value){return new java.math.BigDecimal(Float.toString(value));}
     
     private void abrirInmueble(String id){
         this.idInmueble = id;
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT valoralquiler_inmueble, valorventa_inmueble, direccion_inmueble, \n" +
-        "       observacion_inmueble, dimension_inmueble, id_sector_inmueble, nombre_sector, \n" +
-        "       estado_inmueble, gas_inmueble, agua_inmueble, cloaca_inmueble, telefono_inmueble, pavimento_inmueble,\n" +
-        "       luz_inmueble, id_propietario_inmueble, razonsocial_persona, id_ciudad_inmueble, nombre_ciudad, id_provincia,\n" +
-        "       nombre_provincia, tipo_inmueble, COALESCE(montoEMOS_inmueble, 0) as montoEMOS_inmueble, \n" +
-        "       COALESCE(montoExpensas_inmueble, 0) as montoExpensas_inmueble, COALESCE(montoMunicipal_inmueble, 0) as montoMunicipal_inmueble\n" +
-        "  FROM inmobiliaria.inmueble INNER JOIN inmobiliaria.ciudad ON id_ciudad=id_ciudad_inmueble\n" +
-        "  INNER JOIN inmobiliaria.provincia ON id_provincia=id_provincia_ciudad INNER JOIN inmobiliaria.persona ON id_persona=id_propietario_inmueble\n" +
-        "  INNER JOIN inmobiliaria.sector ON id_sector=id_sector_inmueble WHERE id_inmueble="+id+";");
         try {
-            if (rs.next()){                
-                String[] tipos = rs.getString("tipo_inmueble").split(" ");
+            inmobiliaria.inmueble.dto.InmuebleDetalleDTO detalle=inmuebleDetalleService.buscar(Integer.parseInt(id));
+            if (detalle!=null){                
+                String[] tipos = detalle.getTipo().split(" ");
                 for (int i=0; i<tipos.length; i++){
                     switch (tipos[i]) {
                         case "Casa": this.chkCasa.setSelected(true);  break;
@@ -2543,8 +2549,8 @@ public class ABMInmuebles extends javax.swing.JFrame {
                 }
                 this.panelEstado.setVisible(true);
                 //ALQUILER
-                float alq = rs.getFloat("valoralquiler_inmueble");
-                float venta = rs.getFloat("valorventa_inmueble");
+                float alq = detalle.getValorAlquiler().floatValue();
+                float venta = detalle.getValorVenta().floatValue();
                 if (alq>0){
                     if (venta>0){
                         this.rbtnAV.setSelected(true);
@@ -2565,30 +2571,30 @@ public class ABMInmuebles extends javax.swing.JFrame {
                     tfAlquiler.setEditable(false);
                 }
                 //SERVICIOS
-                this.chkAgua.setSelected(rs.getBoolean("agua_inmueble"));
-                this.chkLuz.setSelected(rs.getBoolean("luz_inmueble"));
-                this.chkGas.setSelected(rs.getBoolean("gas_inmueble"));
-                this.chkCloaca.setSelected(rs.getBoolean("cloaca_inmueble"));
-                chkTelefono.setSelected(rs.getBoolean("telefono_inmueble"));
-                chkPavimento.setSelected(rs.getBoolean("pavimento_inmueble"));
+                this.chkAgua.setSelected(detalle.isAgua());
+                this.chkLuz.setSelected(detalle.isLuz());
+                this.chkGas.setSelected(detalle.isGas());
+                this.chkCloaca.setSelected(detalle.isCloaca());
+                chkTelefono.setSelected(detalle.isTelefono());
+                chkPavimento.setSelected(detalle.isPavimento());
                                 
-                tfEMOS.setText(rs.getString("montoEMOS_inmueble"));
-                tfExpensas.setText(rs.getString("montoExpensas_inmueble"));
-                tfMunicipal.setText(rs.getString("montoMunicipal_inmueble"));
+                tfEMOS.setText(detalle.getMontoEmos().toPlainString());
+                tfExpensas.setText(detalle.getMontoExpensas().toPlainString());
+                tfMunicipal.setText(detalle.getMontoMunicipal().toPlainString());
                 
                 //DATOS
-                this.estadoInm = rs.getString("estado_inmueble");
+                this.estadoInm = detalle.getEstado();
                 if (estadoInm.equals("No disponible"))
                     this.rbtnNoDisp.setSelected(true);
-                this.tfDireccion.setText(rs.getString("direccion_inmueble"));
-                this.tfDimension.setText(rs.getString("dimension_inmueble"));
-                Tripla prov = new Tripla(rs.getInt("id_provincia"),null,rs.getString("nombre_provincia"));
+                this.tfDireccion.setText(detalle.getDireccion());
+                this.tfDimension.setText(detalle.getDimension().toPlainString());
+                Tripla prov = new Tripla(detalle.getIdProvincia(),null,detalle.getNombreProvincia());
                 this.cbProvincia.setSelectedItem(prov);                
-                Tripla loc = new Tripla(rs.getInt("id_ciudad_inmueble"),null,rs.getString("nombre_ciudad"));
+                Tripla loc = new Tripla(detalle.getIdCiudad(),null,detalle.getNombreCiudad());
                 this.cbLocalidad.setSelectedItem(loc); 
-                Tripla sec = new Tripla(rs.getInt("id_sector_inmueble"),null,rs.getString("nombre_sector"));
+                Tripla sec = new Tripla(detalle.getIdSector(),null,detalle.getNombreSector());
                 this.cbSector.setSelectedItem(sec);
-                Tripla prop = new Tripla(rs.getInt("id_propietario_inmueble"),null,rs.getString("razonsocial_persona"));
+                Tripla prop = new Tripla(detalle.getIdPropietario(),null,detalle.getNombrePropietario());
                 this.cbPropietario.setSelectedItem(prop);
 
             } else {
@@ -2607,53 +2613,37 @@ public class ABMInmuebles extends javax.swing.JFrame {
     
     private int tieneContrato(){
         try {
-            ResultSet rs = SqlMetodo.runQuery("SELECT id_contratoalquiler "
-                    + " FROM inmobiliaria.contratoalquiler "
-                    + " WHERE id_inmueble_contratoalquiler="+idInmueble+" AND estado_contratoalquiler='Vigente'");
-            if (rs.next()){
-                return rs.getInt("id_contratoalquiler");
-            } else {
-                return -1;
-            }
+            return inmuebleDetalleService.contratoVigente(Integer.parseInt(idInmueble));
         } catch (Exception ex) {
-            ex.printStackTrace();
+            Datos.Procedimientos.escribirEnLog("Error consultando contrato vigente del inmueble: "+ex);
             return -1;
         }
     }
     
     //CASA-----
     private boolean extraerCasa(Objetos.Inmueble inm){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_casa, edificado_casa, banos_casa, ambientes_casa, dormitorios_casa, \n" +
-        "       patio_casa, garaje_casa, asador_casa, nropisos_casa, pileta_casa, \n" +
-        "       quincho_casa, id_inmueble_casa, observacion_inmueble, observacion_casa\n" +
-        " FROM inmobiliaria.casa INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_casa WHERE id_inmueble_casa="+inm.getId()+";");
         try {
-            if (rs.next()){
+            inmobiliaria.inmueble.dto.CasaDTO casa=casaService.buscar(inm.getId());
+            if (casa!=null){
                 //NUEVO
                 tabbInmueble.setEnabledAt(0, true);
                 tabbInmueble.setTitleAt(0, "Casa");   
                 tabbInmueble.setSelectedIndex(0);
 
-                this.taObsC.setText(rs.getString("observacion_casa"));
-                this.tfEdificadoC.setText(String.valueOf(rs.getInt("edificado_casa")));
-                this.tfAmbientesC.setText(rs.getString("ambientes_casa"));
-                this.tfDormC.setText(rs.getString("dormitorios_casa"));
-                this.tfBanoC.setText(rs.getString("banos_casa"));
-                this.tfGarajeC.setText(rs.getString("garaje_casa"));
-                this.tfPisosC.setText(rs.getString("nropisos_casa"));
-                if (rs.getBoolean("asador_casa"))
+                this.taObsC.setText(casa.getObservacionCasa());this.tfEdificadoC.setText(casa.getEdificado().toPlainString());this.tfAmbientesC.setText(String.valueOf(casa.getAmbientes()));this.tfDormC.setText(String.valueOf(casa.getDormitorios()));this.tfBanoC.setText(String.valueOf(casa.getBanos()));this.tfGarajeC.setText(String.valueOf(casa.getGaraje()));this.tfPisosC.setText(String.valueOf(casa.getPisos()));
+                if (casa.isAsador())
                     this.rbtnAsaSC.setSelected(true);
                 else
                     this.rbtnAsaNC.setSelected(true);
-                if (rs.getBoolean("patio_casa"))
+                if (casa.isPatio())
                     this.rbtnPatioSC.setSelected(true);
                 else
                     this.rbtnPatioNC.setSelected(true);
-                if (rs.getBoolean("pileta_casa"))
+                if (casa.isPileta())
                     this.rbtnPileSC.setSelected(true);
                 else
                     this.rbtnPileNC.setSelected(true);
-                if (rs.getBoolean("quincho_casa"))
+                if (casa.isQuincho())
                     this.rbtnQuinSC.setSelected(true);
                 else
                     this.rbtnQuinNC.setSelected(true);
@@ -2782,27 +2772,9 @@ public class ABMInmuebles extends javax.swing.JFrame {
         this.taObsC.setText("");
     }
     private void guardarCasa(Objetos.Inmueble inm){
-        if (inm.getId()>-1){            
-            try {
-                ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Casa' FROM inmobiliaria.casa WHERE id_inmueble_casa = "+inm.getId());
-                boolean actualizar = editando && rs.next();
-                if (actualizar){
-                    ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.casa\n" +
-                    "   SET edificado_casa="+this.tfEdificadoC.getText()+", banos_casa="+this.tfBanoC.getText()+", ambientes_casa="+this.tfAmbientesC.getText()+", \n" +
-                    "       dormitorios_casa="+this.tfDormC.getText()+", patio_casa="+this.rbtnPatioSC.isSelected()+", garaje_casa="+this.tfGarajeC.getText()+", asador_casa="+this.rbtnAsaSC.isSelected()+", \n" +
-                    "       nropisos_casa="+this.tfPisosC.getText()+", pileta_casa="+this.rbtnPileSC.isSelected()+", quincho_casa="+this.rbtnQuinSC.isSelected()+", observacion_casa='"+this.taObsC.getText()+"'\n" +
-                    " WHERE id_inmueble_casa="+inm.getId()+";");
-                } else {
-                    ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.casa(\n" +
-                    "            edificado_casa, banos_casa, ambientes_casa, dormitorios_casa, \n" +
-                    "            patio_casa, garaje_casa, asador_casa, nropisos_casa, pileta_casa, \n" +
-                    "            quincho_casa, id_inmueble_casa, observacion_casa)\n" +
-                    "    VALUES ("+this.tfEdificadoC.getText()+", "+this.tfBanoC.getText()+", "+this.tfAmbientesC.getText()+","+this.tfDormC.getText()+", \n" +
-                    "            "+this.rbtnPatioSC.isSelected()+", "+this.tfGarajeC.getText()+", "+this.rbtnAsaSC.isSelected()+", "+this.tfPisosC.getText()+", "+this.rbtnPileSC.isSelected()+", \n" +
-                    "            "+this.rbtnQuinSC.isSelected()+", "+inm.getId()+", '"+this.taObsC.getText()+"');");
-                } 
-            } catch(Exception ex){
+        if (inm.getId()>-1){try {casaService.guardar(new inmobiliaria.inmueble.dto.CasaDTO(inm.getId(),new java.math.BigDecimal(tfEdificadoC.getText()),Integer.parseInt(tfBanoC.getText()),Integer.parseInt(tfAmbientesC.getText()),Integer.parseInt(tfDormC.getText()),rbtnPatioSC.isSelected(),Integer.parseInt(tfGarajeC.getText()),rbtnAsaSC.isSelected(),Integer.parseInt(tfPisosC.getText()),rbtnPileSC.isSelected(),rbtnQuinSC.isSelected(),taObsC.getText(),inm.getObservacion()));} catch(Exception ex){
                 Datos.Procedimientos.escribirEnLog("Error en linea 505 metodo continuar() en la clase ABMCasa.java: "+ex);
+                JOptionPane.showMessageDialog(this,"No se pudo guardar la casa");
             }
         } else {
             JOptionPane.showMessageDialog(this, "1 No se puede insertar, intente nuevamente. Si el problema persiste consulte con su programador");
@@ -2887,61 +2859,31 @@ public class ABMInmuebles extends javax.swing.JFrame {
         return true;
     }    
     private void guardarDepto(Objetos.Inmueble inm){
-        if (inm.getId()>-1){        
-            try {
-                ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Departamento' FROM inmobiliaria.departamento WHERE id_inmueble_departamento = "+inm.getId());
-                boolean actualizar = editando && rs.next();
-                if (actualizar){
-                    ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.departamento\n" +
-                    "SET  edificado_departamento="+tfEdificadoD.getText()+", dpto_departamento='"+tfDptoD.getText()+"',\n" +
-                    "banos_departamento="+tfBanoD.getText()+", ambiente_departamento="+tfAmbientesD.getText()+", balcon_departamento="+rbtnBalconSD.isSelected()+", \n" +
-                    "dormitorio_departamento="+tfDormD.getText()+", asador_departamento="+rbtnAsadorSD.isSelected()+", piso_departamento="+cbPisoD.getSelectedIndex()+", \n" +
-                    "cochera_departamento="+rbtnCocheraSD.isSelected()+", observacion_departamento='"+this.taObsD.getText()+"'\n" +
-                    " WHERE id_inmueble_departamento = "+inm.getId()+" ;");
-                } else {
-                    ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.departamento(\n" +
-                        "            edificado_departamento, banos_departamento, ambiente_departamento, balcon_departamento, \n" +
-                        "            dormitorio_departamento, asador_departamento, piso_departamento, \n" +
-                        "            cochera_departamento, id_inmueble_departamento, dpto_departamento, observacion_departamento)\n" +
-                        "    VALUES ("+this.tfEdificadoD.getText()+", "+this.tfBanoD.getText()+", \n" +
-                        "            "+this.tfAmbientesD.getText()+", "+this.rbtnBalconSD.isSelected()+", \n" +
-                        "            "+this.tfDormD.getText()+", "+this.rbtnAsadorSD.isSelected()+", "+this.cbPisoD.getSelectedIndex()+", \n" +
-                        "            "+this.rbtnCocheraSD.isSelected()+", "+inm.getId()+", '"+tfDptoD.getText()+"', '"+this.taObsD.getText()+"');");
-                }
-            }catch(Exception ex){
+        if (inm.getId()>-1){
+            try { departamentoService.guardar(datosDepartamento(inm.getId(),null)); }catch(Exception ex){
                 Datos.Procedimientos.escribirEnLog("Error en linea 2661 metodo guardardepto en la clase ABMInmuebles.java: "+ex);
-            }            
+            }
         } else {
             JOptionPane.showMessageDialog(this, "2 No se puede insertar, intente nuevamente. Si el problema persiste consulte con su programador");
         }      
     }
     private boolean extraerDepto(Objetos.Inmueble inm){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_departamento, edificado_departamento,\n" +
-                                        "banos_departamento, ambiente_departamento, balcon_departamento, \n" +
-                                        "dormitorio_departamento, asador_departamento, piso_departamento, \n" +
-                                        "cochera_departamento, observacion_inmueble, dpto_departamento, observacion_departamento\n" +
-                                        "FROM inmobiliaria.departamento INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_departamento WHERE id_inmueble_departamento="+inm.getId()+";");
         try {
-            if (rs.next()){
+            inmobiliaria.inmueble.dto.DepartamentoDTO d=departamentoService.buscar(inm.getId());
+            if (d!=null){
                 tabbInmueble.setEnabledAt(1, true);
                 tabbInmueble.setTitleAt(1, "Departamento");   
                 tabbInmueble.setSelectedIndex(1);                                
-                taObsD.setText(rs.getString("observacion_departamento"));
-                tfEdificadoD.setText(String.valueOf(rs.getInt("edificado_departamento")));
-                tfAmbientesD.setText(rs.getString("ambiente_departamento"));
-                tfDormD.setText(rs.getString("dormitorio_departamento"));
-                tfBanoD.setText(rs.getString("banos_departamento"));
-                cbPisoD.setSelectedIndex(rs.getInt("piso_departamento"));
-                tfDptoD.setText(rs.getString("dpto_departamento"));
-                if (rs.getBoolean("asador_departamento"))
+                taObsD.setText(d.getObservacionDepartamento()); tfEdificadoD.setText(d.getEdificado().toPlainString()); tfAmbientesD.setText(String.valueOf(d.getAmbientes())); tfDormD.setText(String.valueOf(d.getDormitorios())); tfBanoD.setText(String.valueOf(d.getBanos())); cbPisoD.setSelectedIndex(d.getPiso()); tfDptoD.setText(d.getDepartamento());
+                if (d.isAsador())
                     this.rbtnAsadorSD.setSelected(true);
                 else
                     this.rbtnAsadorND.setSelected(true);
-                if (rs.getBoolean("balcon_departamento"))
+                if (d.isBalcon())
                     this.rbtnBalconSD.setSelected(true);
                 else
                     this.rbtnBalconND.setSelected(true);
-                if (rs.getBoolean("cochera_departamento"))
+                if (d.isCochera())
                     this.rbtnCocheraSD.setSelected(true);
                 else
                     this.rbtnCocheraND.setSelected(true);
@@ -2954,6 +2896,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
             return false;
         }
     }    
+    private inmobiliaria.inmueble.dto.DepartamentoDTO datosDepartamento(int id,java.math.BigDecimal expensa){return new inmobiliaria.inmueble.dto.DepartamentoDTO(id,new java.math.BigDecimal(tfEdificadoD.getText()),expensa,Integer.parseInt(tfBanoD.getText()),Integer.parseInt(tfAmbientesD.getText()),rbtnBalconSD.isSelected(),Integer.parseInt(tfDormD.getText()),rbtnAsadorSD.isSelected(),cbPisoD.getSelectedIndex(),rbtnCocheraSD.isSelected(),tfDptoD.getText(),taObsD.getText(),"");}
     private void limpiarDepto(){
         this.tfAmbientesD.setText("0");
         this.tfBanoD.setText("0");
@@ -3042,24 +2985,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
     }    
     private void guardarLocal(Objetos.Inmueble inm){
         if (inm.getId()>-1){
-            try {
-                ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Local' FROM inmobiliaria.local WHERE id_inmueble_local = "+inm.getId());
-                boolean actualizar = editando && rs.next();
-                if (actualizar){
-                    ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.local\n" +
-                        "SET  cochera_local="+tfCapacidadCL.getText()+", estacionamiento_local="+rbtnEstSL.isSelected()+", \n" +
-                        "bano_local="+tfBanosL.getText()+", cocina_local="+rbtnCocinaSL.isSelected()+", calefaccion_local='"+cbCalefL.getSelectedItem()+"', edificado_local="+tfEdificadoL.getText()+", \n" +
-                        "ambiente_local="+tfAmbientesL.getText()+", aire_local="+rbtnAireSL.isSelected()+", observacion_local='"+this.taObsL.getText()+"'\n" +
-                        " WHERE id_inmueble_local= "+inm.getId()+" ;");
-                } else {
-                    ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.local(\n" +
-                    "            cochera_local, estacionamiento_local, \n" +
-                    "            bano_local, cocina_local, calefaccion_local, edificado_local, \n" +
-                    "            ambiente_local, aire_local, id_inmueble_local, observacion_local)\n" +
-                    "    VALUES ("+this.tfCapacidadCL.getText()+", "+this.rbtnEstSL.isSelected()+", \n" +
-                    "            "+this.tfBanosL.getText()+", "+this.rbtnCocinaSL.isSelected()+", '"+this.cbCalefL.getSelectedItem()+"', "+this.tfEdificadoL.getText()+", \n" +
-                    "            "+this.tfAmbientesL.getText()+", "+this.rbtnAireSL.isSelected()+", "+inm.getId()+", '"+this.taObsL.getText()+"');");
-                }
+            try {localService.guardar(datosLocal(inm.getId(),null));
             } catch (Exception ex) {
                 Datos.Procedimientos.escribirEnLog("Error en linea 471 metodo continuar en la clase ABMLocal.java: "+ex);
             }
@@ -3068,30 +2994,22 @@ public class ABMInmuebles extends javax.swing.JFrame {
         }
     }        
     private boolean extraerLocal(Objetos.Inmueble inm){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_local, cochera_local, estacionamiento_local, \n" +
-                                                            "bano_local, cocina_local, calefaccion_local, edificado_local, \n" +
-                                                            "ambiente_local, aire_local, observacion_inmueble, observacion_local\n" +
-                                                            "FROM inmobiliaria.local INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_local WHERE id_inmueble_local="+inm.getId()+";");
         try {
-            if (rs.next()){
+            inmobiliaria.inmueble.dto.LocalDTO d=localService.buscar(inm.getId());
+            if (d!=null){
                 tabbInmueble.setEnabledAt(2, true);
                 tabbInmueble.setTitleAt(2, "Local");   
                 tabbInmueble.setSelectedIndex(2);                 
-                taObsL.setText(rs.getString("observacion_local"));                
-                tfEdificadoL.setText(String.valueOf(rs.getInt("edificado_local")));
-                tfAmbientesL.setText(rs.getString("ambiente_local"));
-                tfBanosL.setText(rs.getString("bano_local"));
-                tfCapacidadCL.setText(rs.getString("cochera_local"));
-                cbCalefL.setSelectedItem(rs.getString("calefaccion_local"));
-                if (rs.getBoolean("estacionamiento_local"))
+                taObsL.setText(d.getObservacionLocal()); tfEdificadoL.setText(d.getEdificado().toPlainString()); tfAmbientesL.setText(String.valueOf(d.getAmbientes())); tfBanosL.setText(String.valueOf(d.getBanos())); tfCapacidadCL.setText(String.valueOf(d.getCocheras())); cbCalefL.setSelectedItem(d.getCalefaccion());
+                if (d.isEstacionamiento())
                     rbtnEstSL.setSelected(true);
                 else
                     rbtnEstNL.setSelected(true);
-                if (rs.getBoolean("cocina_local"))
+                if (d.isCocina())
                     rbtnCocinaSL.setSelected(true);
                 else
                     rbtnCocinaNL.setSelected(true);
-                if (rs.getBoolean("aire_local"))
+                if (d.isAire())
                     rbtnAireSL.setSelected(true);
                 else
                     rbtnAireNL.setSelected(true);
@@ -3103,6 +3021,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
             return false;
         }
     }    
+    private inmobiliaria.inmueble.dto.LocalDTO datosLocal(int id,java.math.BigDecimal expensa){return new inmobiliaria.inmueble.dto.LocalDTO(id,expensa,Integer.parseInt(tfCapacidadCL.getText()),rbtnEstSL.isSelected(),Integer.parseInt(tfBanosL.getText()),rbtnCocinaSL.isSelected(),String.valueOf(cbCalefL.getSelectedItem()),new java.math.BigDecimal(tfEdificadoL.getText()),Integer.parseInt(tfAmbientesL.getText()),rbtnAireSL.isSelected(),taObsL.getText(),"");}
     private void limpiarLocal(){
         this.tfAmbientesL.setText("0");
         this.tfBanosL.setText("0");
@@ -3204,22 +3123,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
     }    
     private void guardarCochera(Objetos.Inmueble inm){
         if (inm.getId()>-1){        
-            try {
-                ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Cochera' FROM inmobiliaria.cochera WHERE id_inmueble_cochera = "+inm.getId());
-                boolean actualizar = editando && rs.next();
-                if (actualizar){
-                    ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.cochera\n" +
-                                                    "SET  capacidad_cochera="+tfCapacidadCo.getText()+", capacidadtechada_cochera="+tfCapacidadTCo.getText()+", \n" +
-                                                    "bano_cochera="+tfBanosCo.getText()+", oficina_cochera="+tfOficinasCo.getText()+", nropisos_cochera="+this.tfPisosCo.getText()+",\n" +
-                                                    "observacion_cochera='"+this.taObsCo.getText()+"'\n" +
-                                                    " WHERE id_inmueble_cochera = "+inm.getId()+" ;");
-                } else {
-                    ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.cochera(\n" +
-                    "            capacidad_cochera, capacidadtechada_cochera, bano_cochera, \n" +
-                    "            oficina_cochera, nropisos_cochera, id_inmueble_cochera, observacion_cochera)\n" +
-                    "    VALUES ("+this.tfCapacidadCo.getText()+", "+this.tfCapacidadTCo.getText()+", "+this.tfBanosCo.getText()+", \n" +
-                    "            "+this.tfOficinasCo.getText()+", "+this.tfPisosCo.getText()+", "+inm.getId()+", '"+this.taObsCo.getText()+"');");
-                } 
+            try {cocheraService.guardar(datosCochera(inm,tfCapacidadCo.getText(),tfCapacidadTCo.getText(),tfBanosCo.getText(),tfOficinasCo.getText(),tfPisosCo.getText(),taObsCo.getText()));
             } catch (Exception ex) {
                 Datos.Procedimientos.escribirEnLog("Error en linea 328 metodo continuar() en la clase ABMCochera.java: "+ex);
             }
@@ -3228,21 +3132,13 @@ public class ABMInmuebles extends javax.swing.JFrame {
         }
     }  
     private boolean extraerCochera(Objetos.Inmueble inm){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_cochera, capacidad_cochera, capacidadtechada_cochera, bano_cochera, \n" +
-                                                            "oficina_cochera, nropisos_cochera, observacion_inmueble, observacion_cochera\n" +
-                                                            " FROM inmobiliaria.cochera INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_cochera WHERE id_inmueble_cochera="+inm.getId()+";");
         try {
-            if (rs.next()){
+            inmobiliaria.inmueble.dto.CocheraDTO co=cocheraService.buscar(inm.getId());if(co!=null){
                 tabbInmueble.setEnabledAt(3, true);
                 tabbInmueble.setTitleAt(3, "Cochera");   
                 tabbInmueble.setSelectedIndex(3);  
                 
-                taObsCo.setText(rs.getString("observacion_cochera")); 
-                tfCapacidadCo.setText(String.valueOf(rs.getInt("capacidad_cochera")));
-                tfCapacidadTCo.setText(String.valueOf(rs.getInt("capacidadtechada_cochera")));
-                tfBanosCo.setText(String.valueOf(rs.getInt("bano_cochera")));
-                tfOficinasCo.setText(String.valueOf(rs.getInt("oficina_cochera")));
-                tfPisosCo.setText(String.valueOf(rs.getInt("nropisos_cochera")));
+                taObsCo.setText(co.getObservacionCochera());tfCapacidadCo.setText(String.valueOf(co.getCapacidad()));tfCapacidadTCo.setText(String.valueOf(co.getCapacidadTechada()));tfBanosCo.setText(String.valueOf(co.getBanos()));tfOficinasCo.setText(String.valueOf(co.getOficinas()));tfPisosCo.setText(String.valueOf(co.getPisos()));
                 return true;
             }else 
                 return false;
@@ -3251,6 +3147,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
             return false;
         }
     }    
+    private inmobiliaria.inmueble.dto.CocheraDTO datosCochera(Objetos.Inmueble inm,String capacidad,String techada,String banos,String oficinas,String pisos,String obs){return new inmobiliaria.inmueble.dto.CocheraDTO(inm.getId(),Integer.parseInt(capacidad),Integer.parseInt(techada),Integer.parseInt(banos),Integer.parseInt(oficinas),Integer.parseInt(pisos),obs,inm.getObservacion());}
     private void limpiarCochera(){
         this.tfBanosCo.setText("0");
         this.tfCapacidadCo.setText("0");
@@ -3366,22 +3263,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
     }    
     private void guardarCampo(Objetos.Inmueble inm){
         if (inm.getId()>-1){  
-            try {
-                ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Campo' FROM inmobiliaria.campo WHERE id_inmueble_campo = "+inm.getId());
-                boolean actualizar = editando && rs.next();
-                if (actualizar){        
-                    ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.campo\n" +
-                    "SET tipo_campo='"+cbTipoCam.getSelectedItem()+"', galpon_campo="+tfGalponesCam.getText()+", silo_campo="+tfSilosCam.getText()+", corral_campo="+tfCorralesCam.getText()+", \n" +
-                    "alambrado_campo="+rbtnAlamSCam.isSelected()+", brete_campo="+tfBretesCam.getText()+", superficieA_campo="+tfSupACam.getText()+", superficieG_campo="+tfSupGCam.getText()+", \n" +
-                    "observacion_campo='"+this.taObsCam.getText()+"'\n" +
-                    " WHERE id_inmueble_campo = "+inm.getId()+";");
-                } else {
-                    ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.campo(\n" +
-                            "            tipo_campo, galpon_campo, silo_campo, corral_campo, \n" +
-                            "            alambrado_campo, brete_campo, id_inmueble_campo, superficieA_campo, superficieG_campo, observacion_campo)\n" +
-                            "    VALUES ('"+this.cbTipoCam.getSelectedItem()+"', "+this.tfGalponesCam.getText()+", "+this.tfSilosCam.getText()+", "+this.tfCorralesCam.getText()+", \n" +
-                            "            "+this.rbtnAlamSCam.isSelected()+", "+this.tfBretesCam.getText()+", "+inm.getId()+", "+tfSupACam.getText()+", "+tfSupGCam.getText()+", '"+this.taObsCam.getText()+"');");
-                }
+            try {campoService.guardar(datosCampo(inm.getId()));
             } catch(Exception ex) {
                 Datos.Procedimientos.escribirEnLog("Error en linea 408 metodo continuar() en la clase ABMCampo.java: "+ex);
             }
@@ -3390,23 +3272,14 @@ public class ABMInmuebles extends javax.swing.JFrame {
         }
     }  
     private boolean extraerCampo(Objetos.Inmueble inm){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_campo, tipo_campo, galpon_campo, silo_campo, corral_campo, \n" +
-                                                            "alambrado_campo, brete_campo, superficieA_campo, superficieG_campo, observacion_inmueble, observacion_campo\n" +
-                                                            "FROM inmobiliaria.campo INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_campo WHERE id_inmueble_campo="+inm.getId()+";");
         try {
-            if (rs.next()){
+            inmobiliaria.inmueble.dto.CampoDTO d=campoService.buscar(inm.getId());
+            if (d!=null){
                 tabbInmueble.setEnabledAt(4, true);
                 tabbInmueble.setTitleAt(4, "Campo");   
                 tabbInmueble.setSelectedIndex(4);  
-                taObsCam.setText(rs.getString("observacion_campo"));                            
-                cbTipoCam.setSelectedItem(rs.getString("tipo_campo"));
-                tfGalponesCam.setText(String.valueOf(rs.getInt("galpon_campo")));
-                tfSilosCam.setText(String.valueOf(rs.getInt("silo_campo")));
-                tfCorralesCam.setText(String.valueOf(rs.getInt("corral_campo")));
-                tfBretesCam.setText(String.valueOf(rs.getInt("brete_campo")));
-                tfSupACam.setText(String.valueOf(rs.getInt("superficieA_campo")));
-                tfSupGCam.setText(String.valueOf(rs.getInt("superficieG_campo")));
-                if (rs.getBoolean("alambrado_campo"))
+                taObsCam.setText(d.getObservacionCampo()); cbTipoCam.setSelectedItem(d.getTipo()); tfGalponesCam.setText(String.valueOf(d.getGalpones())); tfSilosCam.setText(String.valueOf(d.getSilos())); tfCorralesCam.setText(String.valueOf(d.getCorrales())); tfBretesCam.setText(String.valueOf(d.getBretes())); tfSupACam.setText(d.getSuperficieAgricola().toPlainString()); tfSupGCam.setText(d.getSuperficieGanadera().toPlainString());
+                if (d.isAlambrado())
                     this.rbtnAlamSCam.setSelected(true);
                 else
                     this.rbtnAlamNCam.setSelected(true);
@@ -3420,6 +3293,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
             return false;
         }
     }    
+    private inmobiliaria.inmueble.dto.CampoDTO datosCampo(int id){return new inmobiliaria.inmueble.dto.CampoDTO(id,String.valueOf(cbTipoCam.getSelectedItem()),Integer.parseInt(tfGalponesCam.getText()),Integer.parseInt(tfSilosCam.getText()),Integer.parseInt(tfCorralesCam.getText()),rbtnAlamSCam.isSelected(),Integer.parseInt(tfBretesCam.getText()),new java.math.BigDecimal(tfSupACam.getText()),new java.math.BigDecimal(tfSupGCam.getText()),taObsCam.getText(),"");}
     private void limpiarCampo(){
         this.cbTipoCam.setSelectedIndex(0);
         this.tfSupACam.setText("0");
@@ -3506,21 +3380,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
     }    
     private void guardarGalpon(Objetos.Inmueble inm){ 
         if (inm.getId()>-1){           
-            try {
-                ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT 'Galpon' FROM inmobiliaria.galpon WHERE id_inmueble_galpon = "+inm.getId());
-                boolean actualizar = editando && rs.next();
-                if (actualizar){         
-                    ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.galpon\n" +
-                        "SET  edificado_galpon="+tfEdificadoG.getText()+", capacidad_galpon="+tfCapacidadG.getText()+", \n" +
-                        "bano_galpon="+tfBanosG.getText()+", oficina_galpon="+tfOficinasG.getText()+", observacion_galpon='"+this.taObsG.getText()+"'\n" +
-                        " WHERE id_inmueble_galpon = "+inm.getId()+" ;");
-                } else {
-                    ProcedimientosSQL.SqlMetodo.runQuery("INSERT INTO inmobiliaria.galpon(\n" +
-                        "            edificado_galpon, capacidad_galpon, bano_galpon, \n" +
-                        "            oficina_galpon,  id_inmueble_galpon, observacion_galpon)\n" +
-                        "    VALUES ("+this.tfEdificadoG.getText()+", "+this.tfCapacidadG.getText()+", "+this.tfBanosG.getText()+", \n" +
-                        "            "+this.tfOficinasG.getText()+", "+inm.getId()+", '"+this.taObsG.getText()+"');");
-                }    
+            try {galponService.guardar(datosGalpon(inm,tfCapacidadG.getText(),tfEdificadoG.getText(),tfBanosG.getText(),tfOficinasG.getText(),taObsG.getText()));
             } catch (Exception ex) {
                 Datos.Procedimientos.escribirEnLog("Error en linea 303 metodo continuar en la clase ABMGalpon.java: "+ex);
             }
@@ -3529,21 +3389,13 @@ public class ABMInmuebles extends javax.swing.JFrame {
         }
     }  
     private boolean extraerGalpon(Objetos.Inmueble inm){
-        ResultSet rs = ProcedimientosSQL.SqlMetodo.runQuery("SELECT id_galpon, capacidad_galpon, edificado_galpon, bano_galpon, \n" +
-                                                            "oficina_galpon, observacion_inmueble, observacion_galpon\n" +
-                                                            "FROM inmobiliaria.galpon "
-                + "INNER JOIN inmobiliaria.inmueble on id_inmueble = id_inmueble_galpon WHERE id_inmueble_galpon="+inm.getId()+";");
         try {
-            if (rs.next()){
+            inmobiliaria.inmueble.dto.GalponDTO g=galponService.buscar(inm.getId());if(g!=null){
                 tabbInmueble.setEnabledAt(5, true);
                 tabbInmueble.setTitleAt(5, "Galpón");   
                 tabbInmueble.setSelectedIndex(5);     
                 
-                tfEdificadoG.setText(String.valueOf(rs.getInt("edificado_galpon")));
-                tfCapacidadG.setText(String.valueOf(rs.getInt("capacidad_galpon")));
-                tfBanosG.setText(String.valueOf(rs.getInt("bano_galpon")));
-                tfOficinasG.setText(String.valueOf(rs.getInt("oficina_galpon")));
-                taObsG.setText(rs.getString("observacion_galpon"));
+                tfEdificadoG.setText(String.valueOf(g.getEdificado()));tfCapacidadG.setText(String.valueOf(g.getCapacidad()));tfBanosG.setText(String.valueOf(g.getBanos()));tfOficinasG.setText(String.valueOf(g.getOficinas()));taObsG.setText(g.getObservacionGalpon());
                 
                 return true;
             }else 
@@ -3553,6 +3405,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
             return false;
         }
     }    
+    private inmobiliaria.inmueble.dto.GalponDTO datosGalpon(Objetos.Inmueble inm,String capacidad,String edificado,String banos,String oficinas,String obs){return new inmobiliaria.inmueble.dto.GalponDTO(inm.getId(),Integer.parseInt(capacidad),Integer.parseInt(edificado),Integer.parseInt(banos),Integer.parseInt(oficinas),obs,inm.getObservacion());}
     private void limpiarGalpon(){
         this.tfBanosG.setText("0");
         this.tfEdificadoG.setText("0");

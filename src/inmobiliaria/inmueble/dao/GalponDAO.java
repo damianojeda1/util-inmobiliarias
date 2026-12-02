@@ -1,0 +1,1 @@
+package inmobiliaria.inmueble.dao;import inmobiliaria.inmueble.dto.GalponDTO;import java.sql.*;public interface GalponDAO{GalponDTO findByPropertyId(Connection c,int id)throws SQLException;boolean lockProperty(Connection c,int id)throws SQLException;int update(Connection c,GalponDTO d)throws SQLException;int insert(Connection c,GalponDTO d)throws SQLException;}

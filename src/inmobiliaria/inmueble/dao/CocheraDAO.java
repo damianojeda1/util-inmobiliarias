@@ -1,0 +1,1 @@
+package inmobiliaria.inmueble.dao;import inmobiliaria.inmueble.dto.CocheraDTO;import java.sql.*;public interface CocheraDAO{CocheraDTO findByPropertyId(Connection c,int id)throws SQLException;boolean lockProperty(Connection c,int id)throws SQLException;int update(Connection c,CocheraDTO d)throws SQLException;int insert(Connection c,CocheraDTO d)throws SQLException;}

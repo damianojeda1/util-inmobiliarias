@@ -1,12 +1,14 @@
 package Consulta;
 
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.LinkedList;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
+import inmobiliaria.persona.dao.jdbc.JdbcSelectorPersonaDAO;
+import inmobiliaria.persona.dto.PersonaSeleccionDTO;
+import inmobiliaria.persona.service.SelectorPersonaException;
+import inmobiliaria.persona.service.SelectorPersonaService;
+import java.util.List;
 import javax.swing.DefaultListModel;
-import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 
 
@@ -14,6 +16,9 @@ public class ElegirCliente extends javax.swing.JDialog {
 
     String tipo;
     public Tripla seleccionado;
+    private final SelectorPersonaService selectorPersonaService =
+            new SelectorPersonaService(new JdbcSelectorPersonaDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
     
     public ElegirCliente(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
@@ -113,46 +118,26 @@ public class ElegirCliente extends javax.swing.JDialog {
     }//GEN-LAST:event_lstClienteMousePressed
 
     private void tfClienteKeyReleased(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tfClienteKeyReleased
-        // TODO add your handling code here:
-        DefaultListModel modelo = new DefaultListModel();
-        SqlMetodo sql = new SqlMetodo();
-        ResultSet rs = sql.getByWhere("inmobiliaria.persona ","tipo_persona = '"+tipo+"' \n"
-            + "and estado_persona = 'TRUE' and tipo_persona<>'Titular' and tipo_persona<>'Administrador' \n"
-            + "and razonsocial_persona ILIKE '%"+tfCliente.getText()+"%' order by razonsocial_persona");
-        int i=0;
-        try {
-            while (rs.next()){
-                modelo.add(i, new Tripla(rs.getString("id_persona"), "", rs.getString("razonsocial_persona")));                               
-                i++;
-            }
-            lstCliente.setModel(modelo);
-        } catch (SQLException ex) {
-            JFrame frame= new JFrame();
-            JOptionPane.showMessageDialog(frame,"Error al listar los clientes.","",JOptionPane.WARNING_MESSAGE);
-            Datos.Procedimientos.escribirEnLog("Error al listar los clientes linea 184: "+ex);
-        }
+        listarClientes();
     }//GEN-LAST:event_tfClienteKeyReleased
 
      
     public void listarClientes(){
-      DefaultListModel modelo = new DefaultListModel();
-      SqlMetodo sql = new SqlMetodo();
-      ResultSet rs = null;
-      rs = sql.getByWhere("inmobiliaria.persona ",
-        "tipo_persona = '"+tipo+"' and estado_persona = 'TRUE' and tipo_persona<>'Titular' and tipo_persona<>'Administrador' order by razonsocial_persona");
-      int i=0; 
         try {
-            while (rs.next()){
-                modelo.add(i, new Tripla(rs.getString("id_persona"), "", rs.getString("razonsocial_persona")));                               
-                i++;
+            List<PersonaSeleccionDTO> personas =
+                    selectorPersonaService.listar(tipo, tfCliente.getText());
+            DefaultListModel modelo = new DefaultListModel();
+            for (PersonaSeleccionDTO persona : personas) {
+                modelo.addElement(new Tripla(String.valueOf(persona.getId()), "",
+                        persona.getNombre()));
             }
-            lstCliente.setModel(modelo);      
-        } catch (SQLException ex) {
-            JFrame frame= new JFrame();
-            JOptionPane.showMessageDialog(frame,"Error al listar los clientes.","",JOptionPane.WARNING_MESSAGE);
-            Datos.Procedimientos.escribirEnLog("Error al listar los clientes linea 79: "+ex);
+            lstCliente.setModel(modelo);
+        } catch (SelectorPersonaException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Clientes",
+                    JOptionPane.WARNING_MESSAGE);
+            Datos.Procedimientos.escribirEnLog("Error al listar clientes: " + ex);
         }
-    }   
+    }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JScrollPane jScrollPane1;

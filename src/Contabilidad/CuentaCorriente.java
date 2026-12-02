@@ -4,12 +4,26 @@ package Contabilidad;
 import Objetos.Tripla;
 import ProcedimientosSQL.SqlMetodo;
 import Reportes.CuentaCorrienteReport;
+import inmobiliaria.contabilidad.dao.jdbc.JdbcCuentaContratoDAO;
+import inmobiliaria.contabilidad.dto.CabeceraCuentaContratoDTO;
+import inmobiliaria.contabilidad.dto.CuentaContratoDTO;
+import inmobiliaria.contabilidad.dto.MovimientoContratoDTO;
+import inmobiliaria.contabilidad.service.CuentaContratoException;
+import inmobiliaria.contabilidad.service.CuentaContratoService;
+import inmobiliaria.facturacion.dao.jdbc.JdbcAnulacionComprobanteDAO;
+import inmobiliaria.facturacion.service.AnulacionComprobanteService;
+import inmobiliaria.facturacion.service.FacturacionException;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
 import java.awt.Color;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.logging.Level;
@@ -24,6 +38,13 @@ public class CuentaCorriente extends javax.swing.JFrame {
 //    private Date fecha = null;
 //    private Integer tel = null;
     private Integer inmueble;
+    private final AnulacionComprobanteService anulacionService =
+            new AnulacionComprobanteService(new JdbcAnulacionComprobanteDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final CuentaContratoService cuentaService = new CuentaContratoService(
+            new JdbcCuentaContratoDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     public CuentaCorriente() {
         initComponents();
@@ -284,9 +305,7 @@ public class CuentaCorriente extends javax.swing.JFrame {
         if(!chkTodo.isSelected())    
             if (fecDesde.getDate().compareTo(fecHasta.getDate()) <=0){
                  lbError.setText("");
-                 limpiarSinCheck();
-                 llenarTF(obtenerInmueble(inmueble));
-                 llenarTablaOperaciones();
+                 refrescarCuenta();
 
              }else{
                  lbError.setText("Fecha desde debe ser menor o igual a Fecha Hasta.");
@@ -299,18 +318,14 @@ public class CuentaCorriente extends javax.swing.JFrame {
         if(!chkTodo.isSelected())    
             if (fecDesde.getDate().compareTo(fecHasta.getDate()) <=0){
                 
-                limpiarSinCheck();
-                llenarTF(obtenerInmueble(inmueble));
-                llenarTablaOperaciones();
+                refrescarCuenta();
 
             }else{
                 lbError.setText("Fecha desde debe ser menor o igual a Fecha Hasta.");
 
             }
         else{
-            limpiarSinCheck();
-            llenarTF(obtenerInmueble(inmueble));
-            llenarTablaOperaciones();
+            refrescarCuenta();
         }    
     }//GEN-LAST:event_chkTodoItemStateChanged
 
@@ -318,9 +333,7 @@ public class CuentaCorriente extends javax.swing.JFrame {
         if(!chkTodo.isSelected())    
             if (fecDesde.getDate().compareTo(fecHasta.getDate()) <=0){
                 lbError.setText("");
-                limpiarSinCheck();
-                llenarTF(obtenerInmueble(inmueble));
-                llenarTablaOperaciones();
+                refrescarCuenta();
 
             }else{
                 lbError.setText("Fecha desde debe ser menor o igual a Fecha Hasta.");
@@ -350,84 +363,66 @@ public class CuentaCorriente extends javax.swing.JFrame {
             switch(comp.toString()){
                 case "Recibo de Alquiler":
                 if (JOptionPane.showConfirmDialog(rootPane, "¿Está seguro que desea anular el ultimo recibo de alquiler realizado?", "Sistema", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION){ 
-                    SqlMetodo.runQuery("UPDATE inmobiliaria.comprobantealquiler SET estado_comprobantealquiler= 'Anulado' "
-                        + " WHERE id_comprobantealquiler = "+comp.getPrimero()+"\n");                     
-                    SqlMetodo.runQuery("UPDATE inmobiliaria.contratoalquiler SET proximocobro_contratoalquiler=(proximocobro_contratoalquiler::date - ('1 month')::interval)::date "
-                        + " WHERE nro_contratoalquiler = "+inmueble);
-                    llenarTablaOperaciones();
+                    anulacionService.anularReciboAlquiler((Integer) comp.getPrimero());
+                    refrescarCuenta();
                 }                    
                 break;
                 case "Liquidacion":
                 if (JOptionPane.showConfirmDialog(rootPane, "¿Está seguro que desea anular la ultima liquidacion realizada?", "Sistema", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION){ 
-                    SqlMetodo.runQuery("UPDATE inmobiliaria.comprobantealquiler SET estado_comprobantealquiler= 'Anulado' "
-                        + " WHERE id_comprobantealquiler="+comp.getPrimero()+";"
-                        + " UPDATE inmobiliaria.comprobantealquiler SET id_comprobante_liquidacion=0 WHERE id_comprobante_liquidacion="+comp.getPrimero());                    
-                    llenarTablaOperaciones();
+                    anulacionService.anularLiquidacion((Integer) comp.getPrimero());
+                    refrescarCuenta();
                 }
                 break;
             }           
+        } catch (FacturacionException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "No se pudo anular",
+                    JOptionPane.WARNING_MESSAGE);
         } catch (Exception ex) {
             ex.printStackTrace();
+            JOptionPane.showMessageDialog(this, "No se pudo anular el comprobante.",
+                    "Sistema", JOptionPane.ERROR_MESSAGE);
         }
     }
     
-    private ResultSet obtenerInmueble(Integer inm){
-      ResultSet rs= null;
-      String consulta = "SELECT tipo_inmueble, direccion_inmueble, p.razonsocial_persona as nombrep, p.tipodoc_persona as tipodocp, \n"
-                      + "p.nrodoc_persona as nrodocp, p.telefono_persona as telp, i.razonsocial_persona as nombrei, i.nrodoc_persona as nrodoci\n"
-                      + "FROM inmobiliaria.inmueble "
-                      + "INNER JOIN inmobiliaria.contratoalquiler ON id_inmueble = id_inmueble_contratoalquiler "
-                      + "INNER JOIN inmobiliaria.persona as p ON id_propietario_inmueble = p.id_persona "
-                      + "INNER JOIN inmobiliaria.persona as i ON id_inquilino_contratoalquiler = i.id_persona "
-                      + "WHERE nro_contratoalquiler = '" + inm + "'";
-      rs = SqlMetodo.runQuery(consulta);
-      return rs;
+    private void refrescarCuenta() {
+        if (inmueble == null) return;
+        try {
+            LocalDate desde = chkTodo.isSelected() ? null : toLocalDate(fecDesde.getDate());
+            LocalDate hasta = chkTodo.isSelected() ? null : toLocalDate(fecHasta.getDate());
+            CuentaContratoDTO cuenta = cuentaService.consultar(inmueble, desde, hasta);
+            llenarCabecera(cuenta.getCabecera());
+            DefaultTableModel modelo = (DefaultTableModel) tblOperaciones.getModel();
+            modelo.setRowCount(0);
+            for (MovimientoContratoDTO movimiento : cuenta.getMovimientos()) {
+                modelo.addRow(new Object[]{
+                    movimiento.getFechaItem() == null ? "" : DATE_FORMAT.format(movimiento.getFechaItem()),
+                    new Tripla(movimiento.getIdComprobante(), null,
+                            movimiento.getTipoComprobante()),
+                    movimiento.getDescripcion(), movimiento.getMonto()});
+            }
+            lbError.setText("");
+        } catch (CuentaContratoException ex) {
+            Datos.Procedimientos.escribirEnLog("Error al consultar Cuenta Corriente: " + ex);
+            lbError.setText(ex.getMessage());
+        }
     }
 
-    private void llenarTF(ResultSet rs){
-        try {
-            if(rs.next()){
-                tfipoInmueble.setText(rs.getString("tipo_inmueble"));
-                tfDireccionInmueble.setText(rs.getString("direccion_inmueble"));
-                tfPropietario.setText("PROPIETARIO: "+rs.getString("nombrep"));
-                tfDni.setText(rs.getString("tipodocp").toUpperCase()+": "+rs.getString("nrodocp"));
-                tfTelefono.setText("TELÉFONO: "+rs.getString("telp"));
-                tfInquilino.setText("INQUILINO: "+rs.getString("nombrei")+"    DNI: "+rs.getString("nrodoci"));
-                
-            } 
-        } catch (SQLException ex) {
-            System.out.println("error en llenarTF(CuentaCorriente.java): "+ex);
-            Datos.Procedimientos.escribirEnLog("Error en llenarTF(CuentaCorriente.java): "+ex);
-        }
+    private void llenarCabecera(CabeceraCuentaContratoDTO cabecera) {
+        tfipoInmueble.setText(text(cabecera.getTipoInmueble()));
+        tfDireccionInmueble.setText(text(cabecera.getDireccion()));
+        tfPropietario.setText("PROPIETARIO: " + text(cabecera.getPropietario()));
+        tfDni.setText(text(cabecera.getTipoDocumentoPropietario()).toUpperCase()
+                + ": " + text(cabecera.getNumeroDocumentoPropietario()));
+        tfTelefono.setText("TELÉFONO: " + text(cabecera.getTelefonoPropietario()));
+        tfInquilino.setText("INQUILINO: " + text(cabecera.getInquilino())
+                + "    DNI: " + text(cabecera.getNumeroDocumentoInquilino()));
     }
-    
-    private void llenarTablaOperaciones(){        
-        String query = "SELECT fecha_item, monto_item, descripcion_item, id_comprobantealquiler, tipo_comprobantealquiler "
-                   + "FROM inmobiliaria.item "
-                   + "INNER JOIN inmobiliaria.comprobantealquiler ON id_comprobantealquiler = id_comprobantealquiler_item "
-                   + "INNER JOIN inmobiliaria.contratoalquiler ON id_contratoalquiler = id_contratoalquiler_comprobantealquiler "
-                   + "WHERE nro_contratoalquiler = '" + inmueble + "' AND estado_comprobantealquiler='Aprobado'";
-        if(!chkTodo.isSelected())
-            query = query + " and fecha_comprobantealquiler >='"+fecDesde.getDate()+"' and fecha_comprobantealquiler <='"+fecHasta.getDate()+"'";
-        
-        ResultSet rs = SqlMetodo.runQuery(query);
-        
-        DefaultTableModel modelo = (DefaultTableModel) tblOperaciones.getModel(); 
-        while (modelo.getRowCount()>0) modelo.removeRow(0);
-        try {
-            while(rs.next()){
-                modelo.setNumRows(modelo.getRowCount() + 1);
-                tblOperaciones.setModel(modelo);
-                tblOperaciones.setValueAt(new SimpleDateFormat("dd/MM/yyyy").format(rs.getDate("fecha_item")), modelo.getRowCount()-1, 0);
-                tblOperaciones.setValueAt(new Tripla(rs.getInt("id_comprobantealquiler"), null, rs.getString("tipo_comprobantealquiler")), modelo.getRowCount()-1, 1);
-                tblOperaciones.setValueAt(rs.getString("descripcion_item"), modelo.getRowCount()-1, 2);
-                tblOperaciones.setValueAt(rs.getFloat("monto_item"), modelo.getRowCount()-1, 3);
-            }
-        } catch (SQLException ex) {
-            System.out.println("error en llenarTablaOperaciones(CuentaCorriente.java): "+ex);
-            Datos.Procedimientos.escribirEnLog("Error en llenarTablaOperaciones(CuentaCorriente.java): "+ex);
-        }
+
+    private LocalDate toLocalDate(Date date) {
+        return date == null ? null : date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
     }
+
+    private String text(String value) { return value == null ? "" : value; }
     
     public void mostrar(Integer inm, String tipoEstado){
         if (tipoEstado.equals("Vigente"))
@@ -436,8 +431,7 @@ public class CuentaCorriente extends javax.swing.JFrame {
             btnAnular.setVisible(false);
         inmueble = inm;
         limpiar();
-        llenarTF(obtenerInmueble(inmueble));
-        llenarTablaOperaciones();
+        refrescarCuenta();
         this.setVisible(true);
     }
     

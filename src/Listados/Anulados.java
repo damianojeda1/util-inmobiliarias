@@ -7,9 +7,19 @@ package Listados;
 
 import Objetos.Tripla;
 import ProcedimientosSQL.SqlMetodo;
+import inmobiliaria.facturacion.dao.jdbc.JdbcListadoComprobanteDAO;
+import inmobiliaria.facturacion.dto.ComprobanteListadoDTO;
+import inmobiliaria.facturacion.service.ListadoComprobanteException;
+import inmobiliaria.facturacion.service.ListadoComprobanteService;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Date;
 import javax.swing.ImageIcon;
 import javax.swing.table.DefaultTableModel;
@@ -21,6 +31,10 @@ import javax.swing.table.DefaultTableModel;
 public class Anulados extends javax.swing.JFrame {
     private Date desde;
     private Date hasta;
+    private final ListadoComprobanteService listadoService =
+            new ListadoComprobanteService(new JdbcListadoComprobanteDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("ddMMyyyy");
     /**
      * Creates new form Anulados
      */
@@ -53,21 +67,12 @@ public class Anulados extends javax.swing.JFrame {
     
     public void listarLibroIvaVenta(){
         String[] nombCabecera = {"Fecha","Razon Social","Nro. Id.","Tipo Comprobante", "Nro. Comprobante", "Total"};
-        String consulta = "Select id, fec, nom, doc, tipo, nro, tot from ((SELECT id_comprobante as id, fecha_comprobante as fec, razonsocial_persona as nom, nrodoc_persona as doc, tipo_comprobante as tipo, "+
-        " nro_comprobante as nro, total_comprobante as tot "+
-        "FROM inmobiliaria.comprobante inner join inmobiliaria.persona on id_cliente_comprobante = id_persona "+
-        "where estado_comprobante='Anulado' order by nro_comprobante, razonsocial_persona) union "
-        + "(SELECT id_comprobantealquiler as id, fecha_comprobantealquiler as fec, razonsocial_persona as nom, nrodoc_persona as doc, tipo_comprobantealquiler as tipo, "+
-        " nro_comprobantealquiler as nro, total_comprobantealquiler as tot "+
-        "FROM inmobiliaria.comprobantealquiler inner join inmobiliaria.contratoalquiler on id_contratoalquiler_comprobantealquiler = id_contratoalquiler\n" +
-        "inner join inmobiliaria.persona on id_inquilino_contratoalquiler = id_persona  "+
-        "where estado_comprobantealquiler = 'Anulado'  order by razonsocial_persona)) as con order by fec, nom";
         boolean[] cantEdit = new boolean [] {false, false,false,false,false, false};
-        construirTablaLibro(nombCabecera, cantEdit,consulta,tblAnulados);
+        construirTablaLibro(nombCabecera, cantEdit, tblAnulados);
     }
     
-    private void construirTablaLibro(String [] nombCabecera, final boolean[] cantEdit ,String consulta,javax.swing.JTable tblListados){
-        ResultSet rs = SqlMetodo.runQuery(consulta);
+    private void construirTablaLibro(String [] nombCabecera, final boolean[] cantEdit,
+            javax.swing.JTable tblListados){
         DefaultTableModel modelo= new javax.swing.table.DefaultTableModel(new Object [][] {},nombCabecera) {
            boolean[] canEdit = new boolean [] {false, false, false, false, false, false};
            @Override
@@ -76,28 +81,32 @@ public class Anulados extends javax.swing.JFrame {
            }
         };
         modelo.setColumnCount(nombCabecera.length);
-        int i = 0;
         tblListados.setModel(modelo);
         try {
-            while(rs.next()){                  
-                  modelo.setNumRows(i + 1);
-                  tblListados.setModel(modelo);
-                  tblListados.setValueAt(new Tripla(rs.getInt("id"),null,new SimpleDateFormat("ddMMyyyy").format(rs.getDate("fec"))), i, 0);
-                  tblListados.setValueAt(rs.getString("nom").replace("|", ""), i, 1);                
-                  tblListados.setValueAt(rs.getString("doc"), i, 2);
-                  String tipo = rs.getString("tipo");
-                  tblListados.setValueAt(tipo, i, 3);
-                  Integer nroComp=rs.getInt("nro");
-                  tblListados.setValueAt("0001"+"-"+Datos.Procedimientos.completaConCero((nroComp.toString()),8), i, 4);
-                  
-                  tblListados.setValueAt(rs.getFloat("tot"), i, 5);                  
-                  i++;
-              }            
-          } catch (SQLException ex) {
-                Datos.Procedimientos.escribirEnLog("Error en linea 79 en construirTablaLibro de la Anulados: "+ex.toString());
-          }    
-    
+            List<ComprobanteListadoDTO> comprobantes = listadoService.listarAnulados(
+                    toLocalDate(desde), toLocalDate(hasta));
+            for (ComprobanteListadoDTO comprobante : comprobantes) {
+                modelo.addRow(new Object[]{
+                    new Tripla(comprobante.getId(), null,
+                            comprobante.getFecha() == null ? "" : DATE_FORMAT.format(comprobante.getFecha())),
+                    text(comprobante.getPersona()).replace("|", ""),
+                    comprobante.getDocumento(), comprobante.getTipo(),
+                    "0001-" + Datos.Procedimientos.completaConCero(
+                            Integer.toString(comprobante.getNumero()), 8),
+                    comprobante.getTotal()});
+            }
+        } catch (ListadoComprobanteException ex) {
+            Datos.Procedimientos.escribirEnLog("Error al listar anulados: " + ex);
+            javax.swing.JOptionPane.showMessageDialog(this, ex.getMessage(),
+                    "Comprobantes anulados", javax.swing.JOptionPane.WARNING_MESSAGE);
+        }
     }
+
+    private LocalDate toLocalDate(Date date) {
+        return date == null ? null : date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    private String text(String value) { return value == null ? "" : value; }
 
     /**
      * This method is called from within the constructor to initialize the form.

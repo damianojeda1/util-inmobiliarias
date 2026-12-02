@@ -1,0 +1,2 @@
+package inmobiliaria.inmueble.dto;
+public final class EvaluacionEliminacionInmuebleDTO {private final boolean existe;private final int alquiler,venta;public EvaluacionEliminacionInmuebleDTO(boolean e,int a,int v){existe=e;alquiler=a;venta=v;}public boolean existe(){return existe;}public int getContratosAlquiler(){return alquiler;}public int getContratosVenta(){return venta;}public boolean tieneHistorial(){return alquiler>0||venta>0;}}

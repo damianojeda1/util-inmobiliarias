@@ -1,0 +1,1 @@
+package inmobiliaria.inmueble.dao;import inmobiliaria.inmueble.dto.LocalDTO;import java.sql.*;public interface LocalDAO{LocalDTO findByPropertyId(Connection c,int id)throws SQLException;boolean lockProperty(Connection c,int id)throws SQLException;int update(Connection c,LocalDTO d)throws SQLException;int insert(Connection c,LocalDTO d)throws SQLException;}

@@ -3,15 +3,33 @@ package ABM;
 import Consulta.ElegirCliente;
 import Datos.Instancias;
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
 import java.awt.Frame;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import inmobiliaria.contrato.dao.JdbcContratoAlquilerDAO;
+import inmobiliaria.contrato.dto.ContratoAlquilerActualizarDTO;
+import inmobiliaria.contrato.dto.ContratoAlquilerEdicionDTO;
+import inmobiliaria.contrato.dto.ContratoAlquilerGuardarDTO;
+import inmobiliaria.contrato.dto.PersonaContratoDTO;
+import inmobiliaria.contrato.dto.PreparacionAltaContratoDTO;
+import inmobiliaria.contrato.service.ContratoAlquilerException;
+import inmobiliaria.contrato.service.ContratoAlquilerService;
+import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
+import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
+import inmobiliaria.reajuste.dao.JdbcReajusteAlquilerDAO;
+import inmobiliaria.reajuste.dto.PropuestaReajusteDTO;
+import inmobiliaria.reajuste.dto.ReajusteConfirmadoDTO;
+import inmobiliaria.reajuste.service.ReajusteAlquilerException;
+import inmobiliaria.reajuste.service.ReajusteAlquilerService;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
@@ -25,6 +43,12 @@ public class ABMContratoA extends javax.swing.JFrame {
     private Date FechaContratoOriginal;
     
     private Tripla inmueble;
+    private final ContratoAlquilerService contratoAlquilerService = new ContratoAlquilerService(
+            new JdbcContratoAlquilerDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private static final ReajusteAlquilerService REAJUSTE_SERVICE = new ReajusteAlquilerService(
+            new JdbcReajusteAlquilerDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
 
     public ABMContratoA() {
         initComponents();
@@ -691,23 +715,16 @@ public class ABMContratoA extends javax.swing.JFrame {
             ec.mostrar("Alquiler");
             if (ec.seleccionado!=null){
                 inmueble = ec.seleccionado;
-                ResultSet rs = SqlMetodo.runQuery("SELECT id_propietario_inmueble, valoralquiler_inmueble "
-                        + "FROM inmobiliaria.inmueble WHERE id_inmueble = "+inmueble.getPrimero());
-                ResultSet rs2 = SqlMetodo.runQuery("SELECT COALESCE(MAX(nro_contratoalquiler), 0)+1 FROM inmobiliaria.contratoalquiler");
                 try {
-                    if (rs.next()){
-                        tfMonto.setText(rs.getFloat(2)+"");
-                    }
-                    if (rs2.next()){
-                        tfNro.setText(Integer.toString(rs2.getInt(1)));
-                    }else{
-                        tfNro.setText("0");
-                    }
+                    PreparacionAltaContratoDTO preparacion =
+                            contratoAlquilerService.prepararAlta(idDeTripla(inmueble));
+                    tfMonto.setText(preparacion.getValorAlquiler().toPlainString());
+                    tfNro.setText(Integer.toString(preparacion.getProximoNumeroSugerido()));
                     tfTipo.setText(inmueble.getTercero().toString());
                     tfDireccion.setText(inmueble.getSegundo().toString());
                     editable(true);
-                } catch (SQLException ex) {
-                    Datos.Procedimientos.escribirEnLog("Falló consulta en evento: tfTipoKeyPressed - de la clase ABMContratoA.java: ->"+ex);
+                } catch (ContratoAlquilerException ex) {
+                    mostrarErrorConsulta(ex);
                 }
 
             }
@@ -748,6 +765,8 @@ public class ABMContratoA extends javax.swing.JFrame {
             Tripla nuevo = new Tripla(""+ap.idPersona, "", ap.tfNombre.getText());
             if (Datos.Procedimientos.perteneceATabla(nuevo, this.tblGarante, 0) > -1){
                 JOptionPane.showMessageDialog(this, "Ya cargó ese garante");
+            } else if (Datos.Procedimientos.perteneceATabla(nuevo, this.tblInquilino, 0) > -1) {
+                JOptionPane.showMessageDialog(this, "No se puede seleccionar un inquilino como garante");
             } else {                
                 javax.swing.table.DefaultTableModel modelo = (javax.swing.table.DefaultTableModel) this.tblGarante.getModel();
                 modelo.setNumRows(this.tblGarante.getModel().getRowCount() + 1);
@@ -771,6 +790,8 @@ public class ABMContratoA extends javax.swing.JFrame {
             Tripla nuevo = new Tripla(""+ap.idPersona, "", ap.tfNombre.getText());
             if (Datos.Procedimientos.perteneceATabla(nuevo, this.tblInquilino, 0) > -1){
                 JOptionPane.showMessageDialog(this, "Ya cargó ese cliente");
+            } else if (Datos.Procedimientos.perteneceATabla(nuevo, this.tblGarante, 0) > -1) {
+                JOptionPane.showMessageDialog(this, "No se puede seleccionar un garante como inquilino");
             } else {
                 javax.swing.table.DefaultTableModel modelo = (javax.swing.table.DefaultTableModel) this.tblInquilino.getModel();
                 modelo.setNumRows(this.tblInquilino.getModel().getRowCount() + 1);
@@ -782,7 +803,7 @@ public class ABMContratoA extends javax.swing.JFrame {
 
     private void tblInquilinoKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_tblInquilinoKeyPressed
         // TODO add your handling code here:
-        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE && !editado)
+        if (evt.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE)
             if(tblInquilino.getSelectedRow()>=0)
                 eliminarInquilino();
     }//GEN-LAST:event_tblInquilinoKeyPressed
@@ -798,7 +819,6 @@ public class ABMContratoA extends javax.swing.JFrame {
 
     private void btnActualizarImportesMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnActualizarImportesMousePressed
         if (editado){
-            SqlMetodo.runQuery("DELETE FROM inmobiliaria.importealquiler WHERE id_contratoalquiler_importealquiler="+id);
             ajustarImporteAlquiler(this, id);
         }
     }//GEN-LAST:event_btnActualizarImportesMousePressed
@@ -809,9 +829,6 @@ public class ABMContratoA extends javax.swing.JFrame {
     
     private void eliminarGarante(){
         int fila = tblGarante.getSelectedRow();
-        if (editado){
-            SqlMetodo.runQuery("DELETE FROM inmobiliaria.garantea WHERE id_garante_garantea="+((Tripla) this.tblGarante.getValueAt(fila, 0)).getPrimero()+" AND id_contrato_garantea="+id);
-        }
         DefaultTableModel modelo = (DefaultTableModel)tblGarante.getModel();
         modelo.removeRow(fila);
         tblGarante.setModel(modelo);    
@@ -820,6 +837,11 @@ public class ABMContratoA extends javax.swing.JFrame {
 
     private void eliminarInquilino(){
         int fila = tblInquilino.getSelectedRow();
+        if (fila == 0) {
+            JOptionPane.showMessageDialog(this,
+                    "El inquilino titular no puede eliminarse desde la edición del contrato");
+            return;
+        }
         DefaultTableModel modelo = (DefaultTableModel)tblInquilino.getModel();
         modelo.removeRow(fila);
         tblInquilino.setModel(modelo);        
@@ -828,267 +850,220 @@ public class ABMContratoA extends javax.swing.JFrame {
     private void almacenar(){
         if (!editado){
             if ( controles()){
-                String sql = "INSERT INTO inmobiliaria.contratoalquiler(\n" +
-                        "nro_contratoalquiler, observacion_contratoalquiler, \n" +
-                        "path_contratoalquiler, estado_contratoalquiler, diavencimiento_contratoalquiler, \n" +
-                        "monto_contratoalquiler, recargo_contratoalquiler, reajuste_contratoalquiler, \n" +
-                        "tiemporeajuste_contratoalquiler, montoactual_contratoalquiler, \n" +
-                        "comision_contratoalquiler, fecha_contratoalquiler, fin_contratoalquiler, \n" +
-                        "id_inmueble_contratoalquiler, id_inquilino_contratoalquiler, proximoajuste_contratoalquiler,\n" +
-                        "deposito_contratoalquiler, proximocobro_contratoalquiler, tipo_comision_contratoalquiler, tipo_recargo_contratoalquiler)\n" +
-                        " VALUES ( "+tfNro.getText()+", '"+taObs.getText()+"', \n" +
-                        " '', '"+cbEstado.getSelectedItem().toString().trim()+"', '"+jsDia.getValue()+"', \n" +
-                        " "+tfMonto.getText()+", "+tfRecargo.getText()+", "+tfReajusteAlq.getText()+", \n" +
-                        " "+jsMesesReajuste.getValue()+", "+tfMonto.getText()+", \n" +
-                        " "+tfComision.getText()+", '"+FechaContrato.getDate()+"', '"+fechaFinContrato.getDate()+"', \n" +
-                        " "+inmueble.getPrimero()+", "+((Tripla) this.tblInquilino.getValueAt(0,0)).getPrimero()+", date '"+FechaContrato.getDate()+"' + interval '"+jsMesesReajuste.getValue()+" month'," +
-                        " "+tfDeposito.getText()+", '"+this.fechaProximoCobro+"', "+(rbtnHonorariosPorc.isSelected()? "1":"2")+", "+(rbtnRecargoPorc.isSelected()? "1":"2")+");";
-                SqlMetodo.runQuery(sql);
-                String consulta = "UPDATE inmobiliaria.inmueble SET estado_inmueble = '"+cbEstado.getSelectedItem().toString().trim()+"' WHERE id_inmueble = "+inmueble.getPrimero();
-                SqlMetodo.runQuery(consulta);
-                int idContrato = Datos.Procedimientos.obtenerUltimo("id_contratoalquiler", "contratoalquiler");
-                for (int i=0; i<tblGarante.getRowCount(); i++){
-                    String query = "INSERT INTO inmobiliaria.garantea(\n" +
-                    "id_garante_garantea, id_contrato_garantea)\n" +
-                    "VALUES ( "+((Tripla) this.tblGarante.getValueAt(i, 0)).getPrimero()+", "+idContrato+");";
-                    SqlMetodo.runQuery(query);
+                try {
+                    int idContrato = contratoAlquilerService.crear(crearDTOAlta());
+                    ajustarImporteAlquiler(this, idContrato);
+
+                    JOptionPane.showMessageDialog(this, "Contrato almacenado exitosamente");
+                    Instancias.getInstance().listaContratos.llenarTablaContratosA();
+                    Instancias.getInstance().pantallaPrincipal.refrezcarListas("Alquiler");
+                    Instancias.getInstance().pantallaPrincipal.refrezcarListas("AlquilerTodos");
+                    limpiar();
+                    editable(false);
+                    btnInmueble.setEnabled(true);
+                } catch (ContratoAlquilerException | RuntimeException ex) {
+                    Datos.Procedimientos.escribirEnLog("Error al guardar contrato de alquiler: " + ex.toString());
+                    JOptionPane.showMessageDialog(this, ex.getMessage(), "No se pudo guardar el contrato", JOptionPane.ERROR_MESSAGE);
                 }
-                for (int i=1; i<tblInquilino.getRowCount(); i++){
-                    String query = "INSERT INTO inmobiliaria.inquilinosAdicionales(\n" +
-                    "id_contratoalquiler_inquilinosAdicionales, id_inquilino_inquilinosAdicionales)\n" +
-                    "VALUES ( "+idContrato+" , "+((Tripla) this.tblInquilino.getValueAt(i, 0)).getPrimero()+");";
-                    SqlMetodo.runQuery(query);
-                }
-                 
-                ajustarImporteAlquiler(this, idContrato);
-                
-                JOptionPane.showMessageDialog(this, "Contrato almacenado exitosamente");
-                Instancias.getInstance().listaContratos.llenarTablaContratosA();
-                Instancias.getInstance().pantallaPrincipal.refrezcarListas("Alquiler");
-                Instancias.getInstance().pantallaPrincipal.refrezcarListas("AlquilerTodos");
-                limpiar();
-                editable(false);
-                btnInmueble.setEnabled(true);
             }   
         }
         else {
             if ( controles()){
-                String sql="UPDATE inmobiliaria.contratoalquiler\n" +
-                "   SET estado_contratoalquiler='"+cbEstado.getSelectedItem().toString().trim()+"',\n"
-                        + " monto_contratoalquiler = "+tfMonto.getText()+",\n"
-                        //+ " montoActual_contratoalquiler = "+tfMonto.getText()+",\n"
-                        + " comision_contratoalquiler = "+tfComision.getText()+",\n"
-                        + " reajuste_contratoalquiler = "+tfReajusteAlq.getText()+",\n"
-                        + " tiemporeajuste_contratoalquiler = "+jsMesesReajuste.getValue()+",\n"
-                        + " diavencimiento_contratoalquiler = "+jsDia.getValue()+",\n"
-                        + " recargo_contratoalquiler = "+tfRecargo.getText()+",\n"
-                        + " observacion_contratoalquiler = '"+taObs.getText()+"',\n"
-                        + " fecha_contratoalquiler = '"+FechaContrato.getDate()+"',\n"
-                        + " fin_contratoalquiler = '"+fechaFinContrato.getDate()+"',\n"
-                        + " proximoajuste_contratoalquiler =  date '"+FechaContrato.getDate()+"' + interval '"+jsMesesReajuste.getValue()+" month',\n"
-                        + " tipo_comision_contratoalquiler = "+(rbtnHonorariosPorc.isSelected()? "1":"2")+",\n"
-                        + " tipo_recargo_contratoalquiler = "+(rbtnRecargoPorc.isSelected()? "1":"2")+"\n"
-                        + " WHERE nro_contratoalquiler = "+id;
-                SqlMetodo.runQuery(sql);
-                
                 try {
-                    for (int i=0; i<tblGarante.getRowCount(); i++){
-                        String query = " INSERT INTO inmobiliaria.garantea(\n" +
-                        "id_garante_garantea, id_contrato_garantea)\n" +
-                        "VALUES ( "+((Tripla) this.tblGarante.getValueAt(i, 0)).getPrimero()+", "+id+");";
-                        SqlMetodo.runQuery(query);
-                    }
-                } catch (Exception ex) {
-                    ex.printStackTrace();
+                    contratoAlquilerService.actualizar(crearDTOActualizacion());
+                    JOptionPane.showMessageDialog(this, "Contrato modificado exitosamente");
+                    dispose();
+                    Instancias.getInstance().listaContratos.llenarTablaContratosA();
+                    Instancias.getInstance().pantallaPrincipal.refrezcarListas("Alquiler");
+                    Instancias.getInstance().pantallaPrincipal.refrezcarListas("AlquilerTodos");
+                    limpiar();
+                    editable(false);
+                    btnInmueble.setEnabled(true);
+                } catch (ContratoAlquilerException | RuntimeException ex) {
+                    Datos.Procedimientos.escribirEnLog("Error al modificar contrato de alquiler: " + ex.toString());
+                    JOptionPane.showMessageDialog(this, ex.getMessage(), "No se pudo modificar el contrato", JOptionPane.ERROR_MESSAGE);
                 }
-                
-                if (!cbEstado.getSelectedItem().toString().equals("Vigente")){
-                    String consulta = "UPDATE inmobiliaria.inmueble SET estado_inmueble = 'Alquiler' WHERE id_inmueble = "+inmueble.getPrimero();
-                    SqlMetodo.runQuery(consulta);
-                } else {
-                    String consulta = "UPDATE inmobiliaria.inmueble SET estado_inmueble = 'Vigente' WHERE id_inmueble = "+inmueble.getPrimero();
-                    SqlMetodo.runQuery(consulta);
-                }                    
-                
-                if (FechaContrato.getDate().compareTo(FechaContratoOriginal)!=0){
-                    SqlMetodo.runQuery("DELETE FROM inmobiliaria.importealquiler WHERE id_contratoalquiler_importealquiler="+id);
-                    ajustarImporteAlquiler(this, id);
-                }
-                
-                limpiar();
-                JOptionPane.showMessageDialog(this, "Contrato modificado exitosamente");
-                dispose();
-                Instancias.getInstance().listaContratos.llenarTablaContratosA();
-                Instancias.getInstance().pantallaPrincipal.refrezcarListas("Alquiler");
-                Instancias.getInstance().pantallaPrincipal.refrezcarListas("AlquilerTodos");
-                limpiar();
-                editable(false);
-                btnInmueble.setEnabled(true); 
             }
         }
         
     }
-    
-    public static void ajustarImporteAlquiler(Frame parent, int idContrato){
-        try {
-            ResultSet rs = SqlMetodo.runQuery("SELECT monto_contratoalquiler, reajuste_contratoalquiler, \n" +
-                "       tiemporeajuste_contratoalquiler, proximocobro_contratoalquiler, \n" +
-                "       fecha_contratoalquiler, fin_contratoalquiler\n" +
-                "  FROM inmobiliaria.contratoalquiler"+
-                "  WHERE id_contratoalquiler = "+idContrato);
-            if (rs.next()){            
-                double importeAlq = rs.getDouble("monto_contratoalquiler");
-                double reajuste = rs.getDouble("reajuste_contratoalquiler");
-                
-                Calendar cFechaContrato = Calendar.getInstance();
-                cFechaContrato.setTime(rs.getDate("fecha_contratoalquiler"));
-                
-                Calendar proximoCobro = Calendar.getInstance();
-                proximoCobro.setTime(rs.getDate("proximocobro_contratoalquiler"));
-                
-                Calendar cFechaProx = Calendar.getInstance();
-                Date proximoAjuste = obtenerProximoReajusteContrato(idContrato);
-                if (proximoAjuste==null){  
-                    cFechaProx.setTime(rs.getDate("fecha_contratoalquiler"));
-                    cFechaProx.add(Calendar.MONTH, rs.getInt("tiemporeajuste_contratoalquiler"));                    
-                    SqlMetodo.runQuery(
-                        " INSERT INTO inmobiliaria.importealquiler(\n" +
-                        "            importe_importealquiler, fecha_importealquiler, \n" +
-                        "            proximoajuste_importealquiler, id_contratoalquiler_importealquiler)\n" +
-                        "    VALUES ("+importeAlq+", '"+cFechaContrato.getTime()+"', \n" +
-                        "            '"+cFechaProx.getTime()+"', "+idContrato+");\n"+
-                        " UPDATE inmobiliaria.contratoalquiler SET montoactual_contratoalquiler="+importeAlq+" WHERE id_contratoalquiler="+idContrato);
-                } else {
-                    cFechaProx.setTime(proximoAjuste);
-                }
-                
-                while (cFechaProx.before(proximoCobro) || cFechaProx.equals(proximoCobro)){
-                    SeleccionarTipoReajuste str = new SeleccionarTipoReajuste(parent, true, cFechaProx.getTime(), importeAlq, importeAlq*(1+(reajuste/100)));
-                    str.setVisible(true);
-                    importeAlq = str.importe;
-                                                               
-                    cFechaProx.add(Calendar.MONTH, rs.getInt("tiemporeajuste_contratoalquiler"));
-                    
-                    SqlMetodo.runQuery(
-                        " INSERT INTO inmobiliaria.importealquiler(\n" +
-                        "            importe_importealquiler, fecha_importealquiler, \n" +
-                        "            proximoajuste_importealquiler, id_contratoalquiler_importealquiler)\n" +
-                        "    VALUES ("+importeAlq+", '"+cFechaContrato.getTime()+"', \n" +
-                        "            '"+cFechaProx.getTime()+"', "+idContrato+");\n" +
-                        " UPDATE inmobiliaria.contratoalquiler SET montoactual_contratoalquiler="+importeAlq+" WHERE id_contratoalquiler="+idContrato);
 
-                }                
-                                
+    private ContratoAlquilerActualizarDTO crearDTOActualizacion() {
+        List<Integer> idsGarantes = new ArrayList<Integer>();
+        for (int i = 0; i < tblGarante.getRowCount(); i++) {
+            idsGarantes.add(idDeTripla((Tripla) tblGarante.getValueAt(i, 0)));
+        }
+        List<Integer> idsInquilinosAdicionales = new ArrayList<Integer>();
+        for (int i = 1; i < tblInquilino.getRowCount(); i++) {
+            idsInquilinosAdicionales.add(
+                    idDeTripla((Tripla) tblInquilino.getValueAt(i, 0)));
+        }
+        return new ContratoAlquilerActualizarDTO(id, obtenerEstadoContrato(),
+                ((Number) jsDia.getValue()).intValue(), decimal(tfMonto.getText()),
+                decimal(tfRecargo.getText()), decimal(tfReajusteAlq.getText()),
+                ((Number) jsMesesReajuste.getValue()).intValue(), decimal(tfComision.getText()),
+                decimal(tfDeposito.getText()), localDate(FechaContrato.getDate()),
+                localDate(fechaFinContrato.getDate()), taObs.getText(),
+                rbtnHonorariosPorc.isSelected() ? 1 : 2,
+                rbtnRecargoPorc.isSelected() ? 1 : 2,
+                idDeTripla((Tripla) tblInquilino.getValueAt(0, 0)),
+                idsGarantes, idsInquilinosAdicionales);
+    }
+
+    private ContratoAlquilerGuardarDTO crearDTOAlta() {
+        List<Integer> idsGarantes = new ArrayList<Integer>();
+        for (int i = 0; i < tblGarante.getRowCount(); i++) {
+            idsGarantes.add(idDeTripla((Tripla) tblGarante.getValueAt(i, 0)));
+        }
+
+        List<Integer> idsInquilinosAdicionales = new ArrayList<Integer>();
+        for (int i = 1; i < tblInquilino.getRowCount(); i++) {
+            idsInquilinosAdicionales.add(idDeTripla((Tripla) tblInquilino.getValueAt(i, 0)));
+        }
+
+        return new ContratoAlquilerGuardarDTO(
+                Integer.parseInt(tfNro.getText().trim()),
+                taObs.getText(),
+                cbEstado.getSelectedItem().toString().trim(),
+                ((Number) jsDia.getValue()).intValue(),
+                decimal(tfMonto.getText()),
+                decimal(tfRecargo.getText()),
+                decimal(tfReajusteAlq.getText()),
+                ((Number) jsMesesReajuste.getValue()).intValue(),
+                decimal(tfComision.getText()),
+                localDate(FechaContrato.getDate()),
+                localDate(fechaFinContrato.getDate()),
+                idDeTripla(inmueble),
+                idDeTripla((Tripla) tblInquilino.getValueAt(0, 0)),
+                decimal(tfDeposito.getText()),
+                localDate(fechaProximoCobro),
+                rbtnHonorariosPorc.isSelected() ? 1 : 2,
+                rbtnRecargoPorc.isSelected() ? 1 : 2,
+                idsGarantes,
+                idsInquilinosAdicionales);
+    }
+
+    private static BigDecimal decimal(String value) {
+        return new BigDecimal(value.trim());
+    }
+
+    private static LocalDate localDate(Date value) {
+        return value.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    private static int idDeTripla(Tripla tripla) {
+        return Integer.parseInt(tripla.getPrimero().toString());
+    }
+    
+    public static boolean ajustarImporteAlquiler(Frame parent, int idContrato){
+        try {
+            List<PropuestaReajusteDTO> propuestas = REAJUSTE_SERVICE.proponer(idContrato);
+            List<ReajusteConfirmadoDTO> confirmados = new ArrayList<ReajusteConfirmadoDTO>();
+            BigDecimal anteriorAceptado = null;
+            for (PropuestaReajusteDTO propuesta : propuestas) {
+                BigDecimal sugerido = propuesta.getImporteSugerido();
+                if (anteriorAceptado != null) {
+                    BigDecimal factor = propuesta.getImporteSugerido().divide(
+                            propuesta.getImporteAnterior(), 10, RoundingMode.HALF_UP);
+                    sugerido = anteriorAceptado.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+                }
+                Date fecha = Date.from(propuesta.getFechaVigencia()
+                        .atStartOfDay(ZoneId.systemDefault()).toInstant());
+                SeleccionarTipoReajuste dialogo = new SeleccionarTipoReajuste(
+                        parent, true, fecha,
+                        anteriorAceptado == null ? propuesta.getImporteAnterior() : anteriorAceptado,
+                        sugerido);
+                dialogo.setVisible(true);
+                if (!dialogo.ok) return false;
+                anteriorAceptado = dialogo.getImporteDecimal();
+                confirmados.add(new ReajusteConfirmadoDTO(propuesta.getFechaVigencia(),
+                        propuesta.getProximoAjuste(), anteriorAceptado));
             }
-        } catch (Exception ex) {
-            ex.printStackTrace();
+            REAJUSTE_SERVICE.aplicar(idContrato, confirmados);
+            return true;
+        } catch (ReajusteAlquilerException | RuntimeException ex) {
+            Datos.Procedimientos.escribirEnLog("Error al reajustar alquiler: " + ex.toString());
+            JOptionPane.showMessageDialog(parent, ex.getMessage(),
+                    "No se pudo actualizar el alquiler", JOptionPane.ERROR_MESSAGE);
+            return false;
         }
     }
     
-    private static Date obtenerProximoReajusteContrato(int idContrato) {
+    /** Compatibilidad legacy: este argumento historicamente fue el numero comercial. */
+    public void editar(int numeroContrato){
+        editarPorNumero(numeroContrato);
+    }
+
+    public void editarPorNumero(int numeroContrato) {
         try {
-            ResultSet rs = SqlMetodo.runQuery("SELECT MAX(proximoajuste_importealquiler) as prox FROM inmobiliaria.importealquiler WHERE id_contratoalquiler_importealquiler="+idContrato);
-            if (rs.next()){
-                return rs.getDate("prox");
-            } else {
-                return null;
-            }
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            return null;
+            cargarEdicion(contratoAlquilerService.obtenerEdicionPorNumero(numeroContrato));
+        } catch (ContratoAlquilerException ex) {
+            mostrarErrorConsulta(ex);
         }
-    }    
-    
-    public void editar(int idCont){
-        id = idCont;
+    }
+
+    public void editarPorId(int idContrato) {
+        try {
+            cargarEdicion(contratoAlquilerService.obtenerEdicionPorId(idContrato));
+        } catch (ContratoAlquilerException ex) {
+            mostrarErrorConsulta(ex);
+        }
+    }
+
+    private void mostrarErrorConsulta(ContratoAlquilerException ex) {
+        Datos.Procedimientos.escribirEnLog("Error al consultar contrato de alquiler: " + ex.toString());
+        JOptionPane.showMessageDialog(this, ex.getMessage(), "No se pudo abrir el contrato", JOptionPane.ERROR_MESSAGE);
+    }
+
+    private void cargarEdicion(ContratoAlquilerEdicionDTO contrato){
         limpiar();
+        id = contrato.getIdContrato();
         editable(false);
-        String sql = "SELECT  nro_contratoalquiler, observacion_contratoalquiler, \n" +
-                    "       path_contratoalquiler, estado_contratoalquiler, diavencimiento_contratoalquiler, \n" +
-                    "       monto_contratoalquiler, recargo_contratoalquiler, reajuste_contratoalquiler, \n" +
-                    "       tiemporeajuste_contratoalquiler, montoactual_contratoalquiler, \n" +
-                    "       comision_contratoalquiler, fecha_contratoalquiler, fin_contratoalquiler, deposito_contratoalquiler,\n" +
-                    "       tipo_inmueble, direccion_inmueble, razonsocial_persona,\n" +
-                    "       id_inmueble_contratoalquiler, id_inquilino_contratoalquiler, tipo_comision_contratoalquiler, tipo_recargo_contratoalquiler\n"+
-                    "  FROM inmobiliaria.contratoalquiler"+
-                    " INNER JOIN inmobiliaria.persona ON id_persona = id_inquilino_contratoalquiler"+
-                    " INNER JOIN inmobiliaria.inmueble ON id_inmueble = id_inmueble_contratoalquiler"+
-                    " WHERE nro_contratoalquiler = "+id;
-        ResultSet rs = SqlMetodo.runQuery(sql);
-        try {
-            if (rs.next()){
-                editado = true;
-                inmueble = new Tripla(rs.getInt("id_inmueble_contratoalquiler"), rs.getString("direccion_inmueble"), rs.getString("tipo_inmueble"));
-                taObs.setText(rs.getString("observacion_contratoalquiler"));
-                tfComision.setText(String.valueOf(rs.getFloat("comision_contratoalquiler")));
-                tfDireccion.setText(rs.getString("direccion_inmueble"));
-                DefaultTableModel modelo = (DefaultTableModel)tblInquilino.getModel();
-                
-                modelo.setNumRows(1);
-                tblInquilino.setModel(modelo);
-                tblInquilino.setValueAt(rs.getString("razonsocial_persona"), 0, 0);               
-                
-                tfMonto.setText(String.valueOf(rs.getFloat("monto_contratoalquiler")));
-                tfNro.setText(String.valueOf(rs.getInt("nro_contratoalquiler")));
-                tfReajusteAlq.setText(String.valueOf(rs.getFloat("reajuste_contratoalquiler")));
-                tfRecargo.setText(String.valueOf(rs.getFloat("recargo_contratoalquiler")));
-                tfDeposito.setText(String.valueOf(rs.getFloat("deposito_contratoalquiler")));
-                tfTipo.setText(rs.getString("tipo_inmueble"));
-                jsDia.setValue(rs.getInt("diavencimiento_contratoalquiler"));
-                jsMesesReajuste.setValue(rs.getInt("tiemporeajuste_contratoalquiler"));
-                cbEstado.setSelectedItem(rs.getString("estado_contratoalquiler"));
-                if (rs.getString("estado_contratoalquiler").equals("Vigente")){
-                    cbEstado.setEnabled(true);
-                    fechaFinContrato.setEnabled(true);
-                }                    
-                FechaContrato.setDate(rs.getDate("fecha_contratoalquiler"));
-                FechaContratoOriginal = rs.getDate("fecha_contratoalquiler");
-                fechaFinContrato.setDate(rs.getDate("fin_contratoalquiler"));
-                
-                if (rs.getInt("tipo_comision_contratoalquiler")==1){
-                    rbtnHonorariosPorc.setSelected(true);
-                } else {
-                    rbtnHonorariosEfe.setSelected(true);
-                }
-                
-                if (rs.getInt("tipo_recargo_contratoalquiler")==1){
-                    rbtnRecargoPorc.setSelected(true);
-                } else {
-                    rbtnRecargoEfe.setSelected(true);
-                }
-                
-            }
-            String query = "SELECT id_persona, razonsocial_persona FROM inmobiliaria.persona "
-                           + " INNER JOIN inmobiliaria.garantea ON id_persona = id_garante_garantea"
-                           + " INNER JOIN inmobiliaria.contratoalquiler ON id_contratoalquiler = id_contrato_garantea "
-                           + " WHERE nro_contratoalquiler = "+idCont;
-            ResultSet rs2=SqlMetodo.runQuery(query);
-            int i=0;
-            DefaultTableModel modelo = (DefaultTableModel)tblGarante.getModel();
-            while(rs2.next()){
-                modelo.setNumRows(i + 1);
-                tblGarante.setModel(modelo);
-                tblGarante.setValueAt(new Tripla(rs2.getInt("id_persona"), null, rs2.getString("razonsocial_persona")), i, 0);
-                i++;
-            }
-            String query2 = "SELECT razonsocial_persona FROM inmobiliaria.persona "
-                           + " INNER JOIN inmobiliaria.inquilinosAdicionales ON id_persona = id_inquilino_inquilinosAdicionales"
-                           + " INNER JOIN inmobiliaria.contratoalquiler ON id_contratoalquiler = id_contratoalquiler_inquilinosAdicionales "
-                           + " WHERE nro_contratoalquiler = "+idCont;
-            ResultSet rs3=SqlMetodo.runQuery(query2);
-            i=1;
-            DefaultTableModel modelo2 = (DefaultTableModel)tblInquilino.getModel();
-            while(rs3.next()){
-                modelo2.setNumRows(i + 1);
-                tblInquilino.setModel(modelo2);
-                tblInquilino.setValueAt(rs3.getString("razonsocial_persona"), i, 0);
-                i++;
-            }
-            taObs.setEnabled(true);
-            setVisible(true);
-        } catch (SQLException ex) {
-            Datos.Procedimientos.escribirEnLog("Error en linea 921 metodo editar en la clase ABMContratoA.java: "+ex);
+        editado = true;
+        inmueble = new Tripla(contrato.getIdInmueble(), contrato.getDireccionInmueble(),
+                contrato.getTipoInmueble());
+        taObs.setText(contrato.getObservacion());
+        tfComision.setText(contrato.getComision().toPlainString());
+        tfDireccion.setText(contrato.getDireccionInmueble());
+        tfMonto.setText(contrato.getMontoInicial().toPlainString());
+        tfNro.setText(String.valueOf(contrato.getNumeroContrato()));
+        tfReajusteAlq.setText(contrato.getReajuste().toPlainString());
+        tfRecargo.setText(contrato.getRecargo().toPlainString());
+        tfDeposito.setText(contrato.getDeposito().toPlainString());
+        tfTipo.setText(contrato.getTipoInmueble());
+        jsDia.setValue(contrato.getDiaVencimiento());
+        jsMesesReajuste.setValue(contrato.getMesesReajuste());
+        cbEstado.setSelectedItem(contrato.getEstado());
+        Date inicio = date(contrato.getFechaInicio());
+        FechaContrato.setDate(inicio);
+        FechaContratoOriginal = inicio;
+        fechaFinContrato.setDate(date(contrato.getFechaFin()));
+        rbtnHonorariosPorc.setSelected(contrato.getTipoComision() == 1);
+        rbtnHonorariosEfe.setSelected(contrato.getTipoComision() != 1);
+        rbtnRecargoPorc.setSelected(contrato.getTipoRecargo() == 1);
+        rbtnRecargoEfe.setSelected(contrato.getTipoRecargo() != 1);
+
+        DefaultTableModel inquilinos = (DefaultTableModel) tblInquilino.getModel();
+        inquilinos.setRowCount(0);
+        inquilinos.addRow(new Object[] {tripla(contrato.getTitular())});
+        for (PersonaContratoDTO adicional : contrato.getInquilinosAdicionales()) {
+            inquilinos.addRow(new Object[] {tripla(adicional)});
         }
+        DefaultTableModel garantes = (DefaultTableModel) tblGarante.getModel();
+        garantes.setRowCount(0);
+        for (PersonaContratoDTO garante : contrato.getGarantes()) {
+            garantes.addRow(new Object[] {tripla(garante)});
+        }
+        editableEdicion();
+        setVisible(true);
+    }
+
+    private static Tripla tripla(PersonaContratoDTO persona) {
+        return new Tripla(persona.getId(), null, persona.getNombre());
+    }
+
+    private static Date date(LocalDate value) {
+        return Date.from(value.atStartOfDay(ZoneId.systemDefault()).toInstant());
     }
     
     private boolean controles(){
@@ -1116,12 +1091,19 @@ public class ABMContratoA extends javax.swing.JFrame {
                 JOptionPane.showMessageDialog(this, "Ingrese un valor válido para número de contrato");
                 tfNro.grabFocus();
                 return false;
-            }else
-                if(!controlUnico() && !editado){
+            }else if (!editado) {
+                try {
+                    if (contratoAlquilerService.existeNumero(
+                            Integer.parseInt(tfNro.getText().trim()))) {
                     JOptionPane.showMessageDialog(this, "Número de contrato existente.");
                     tfNro.grabFocus();
                     return false;
+                    }
+                } catch (ContratoAlquilerException ex) {
+                    mostrarErrorConsulta(ex);
+                    return false;
                 }
+            }
         if (fechaFinContrato.getDate().compareTo(FechaContrato.getDate()) <=0){
             JOptionPane.showMessageDialog(this, "Fecha Fin de contrato es menor o igual a fecha de inicio de contrato.");
             fechaFinContrato.grabFocus();
@@ -1186,18 +1168,6 @@ public class ABMContratoA extends javax.swing.JFrame {
                 fechaProximoCobro = fpc.dtFecha.getDate();
         }
             
-        return true;
-    }
-    
-    private boolean controlUnico(){
-        String sql = "SELECT nro_contratoalquiler FROM inmobiliaria.contratoalquiler WHERE nro_contratoalquiler = "+tfNro.getText();
-        ResultSet rs = SqlMetodo.runQuery(sql);
-        try {
-            if(rs.next())
-                return false;
-        } catch (SQLException ex) {
-            Datos.Procedimientos.escribirEnLog("Error en linea 1030 metodo contratoUnico en la clase ABMContratoA.java: "+ex);
-        }
         return true;
     }
     
@@ -1279,6 +1249,13 @@ public class ABMContratoA extends javax.swing.JFrame {
 
         btnActualizarImportes.setEnabled(
                 habilitado && editado);
+    }
+
+    private void editableEdicion() {
+        editable(true);
+        tfNro.setEditable(false);
+        btnInmueble.setEnabled(false);
+        btnActualizarImportes.setEnabled(false);
     }
     
     private void limpiarTabla(javax.swing.JTable tabla){

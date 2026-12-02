@@ -2,14 +2,15 @@ package Principal;
 
 import Datos.Instancias;
 import Datos.Macros;
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
 public class PantallaLogin extends javax.swing.JFrame {
-    public static SqlMetodo sql= new SqlMetodo();
+    private final inmobiliaria.usuario.service.AutenticacionService autenticacionService =
+            new inmobiliaria.usuario.service.AutenticacionService(
+                    new inmobiliaria.usuario.dao.jdbc.JdbcAutenticacionDAO(),
+                    new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                            new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
 
     public PantallaLogin() {
         initComponents();
@@ -28,18 +29,14 @@ public class PantallaLogin extends javax.swing.JFrame {
                 getClass().getResource("/Recursos/Imagenes/Iconos/DG.png")
         ).getImage());
 
-        String where = " recordar_usuario = 'true' limit 1";
-
         try {
-            ResultSet rs = sql.getByWhere("inmobiliaria.usuario", where);
-
-            if (rs.next()) {
-                tfPassword.setText(rs.getString("clave_usuario"));
-                tfUsuario.setText(rs.getString("nombre_usuario"));
+            inmobiliaria.usuario.dto.CredencialUsuarioDTO recordado=autenticacionService.obtenerRecordado();
+            if (recordado!=null) {
+                tfPassword.setText(recordado.getClave());
+                tfUsuario.setText(recordado.getNombre());
                 chbRecordar.setSelected(true);
             }
-
-        } catch (SQLException ex) {
+        } catch (inmobiliaria.usuario.service.AutenticacionException ex) {
             Datos.Procedimientos.escribirEnLog(
                     "Error en PantallaLogin: " + ex.toString());
         }
@@ -208,46 +205,26 @@ public class PantallaLogin extends javax.swing.JFrame {
                 Instancias.getInstance().pantallaPrincipal.refrezcarListas("Alquiler");  
                 Instancias.getInstance().pantallaPrincipal.refrezcarListas("AlquilerTodos");  
                 Instancias.getInstance().pantallaPrincipal.setVisible(true);
-                ResultSet tipoUsuario = SqlMetodo.runQuery("SELECT tipo_persona\n" +
-                                          "FROM inmobiliaria.persona WHERE id_persona = '"+Macros.getID_PERSONA()+"'"); 
-                if (tipoUsuario.next()){
-                    if (tipoUsuario.getString(1).equals("Administrador") || tipoUsuario.getString(1).equals("Empresa"))
-                        Macros.setTIPO_USUARIO("Titular");
-                    else
-                        Macros.setTIPO_USUARIO(tipoUsuario.getString(1));
-                }
                 this.dispose();
             }
-        } catch (SQLException ex) {
+        } catch (inmobiliaria.usuario.service.AutenticacionException ex) {
             Datos.Procedimientos.escribirEnLog("Error en la linea 242 en la pantallaLogin: "+ex.toString());
+            JOptionPane.showMessageDialog(this,ex.getMessage());
         }
         this.btnContinuar.setCursor(new java.awt.Cursor(java.awt.Cursor.DEFAULT_CURSOR));
     }
     
-    private boolean controlarUsuario( String user, String pass) throws SQLException{
-        boolean control = false;
-        String [] columna = {"recordar_usuario"};
-        String [] valor = {"true"};
-        String where=" nombre_usuario = '" + user + "' and clave_usuario = '" + pass + "'";
-        ResultSet rs = sql.getByWhere("inmobiliaria.usuario", where);
-        if (rs.next()){
-            control = user.equals(rs.getString("nombre_usuario")) && pass.equals(rs.getString("clave_usuario"));
-            if (control == true){
-                Macros.setID_USUARIO(rs.getInt("id_usuario"));
-                Macros.setID_PERSONA(rs.getInt("id_persona_usuario"));
-            }
-            llenarMacros(control,rs);
-            if (control && chbRecordar.isSelected() && (rs.getString("recordar_usuario").equals("f")))
-                sql.update("inmobiliaria.usuario", columna, valor, where);  
-            String [] value = {"false"};
-            if (control && !chbRecordar.isSelected() && (rs.getString("recordar_usuario").equals("t")))
-                sql.update("inmobiliaria.usuario", columna, value, where);  
-        }
-        else {
+    private boolean controlarUsuario(String user,String pass)throws inmobiliaria.usuario.service.AutenticacionException{
+        inmobiliaria.usuario.dto.SesionUsuarioDTO sesion=autenticacionService.autenticar(user,pass,chbRecordar.isSelected());
+        if(sesion==null){
             JOptionPane.showMessageDialog(this, "Usuario o contraseña incorrectos");
+            return false;
         }
-            
-        return control;
+        Macros.setID_USUARIO(sesion.getIdUsuario());Macros.setID_PERSONA(sesion.getIdPersona());
+        Macros.setCUIT_PROPIO(sesion.getCuitPropio());Macros.setRazonSocial(sesion.getRazonSocial());
+        Macros.setCalle(sesion.getCalle());Macros.setCiudad(sesion.getCiudad());
+        Macros.setProvincia(sesion.getProvincia());Macros.setTelefono(sesion.getTelefono());
+        Macros.setTIPO_USUARIO(sesion.getTipoUsuario());return true;
     }
     
     private String getUser(){
@@ -262,26 +239,6 @@ public class PantallaLogin extends javax.swing.JFrame {
       tfUsuario.setText(user);
     }
     
-    private void llenarMacros(boolean control, ResultSet rsUsuario) throws SQLException {   
-        String consulta="SELECT id_persona, razonsocial_persona, tipodoc_persona, nrodoc_persona, \n" +
-                        "mail_persona, telefono_persona, direccion_persona, estado_persona, \n" +
-                        "tipo_persona, id_ciudad_persona, nombre_ciudad, nombre_provincia\n" +
-                        " FROM inmobiliaria.persona INNER JOIN inmobiliaria.ciudad ON id_ciudad_persona = id_ciudad "+
-                        "INNER JOIN inmobiliaria.provincia ON id_provincia_ciudad =  id_provincia "+ 
-                        "WHERE tipo_persona = 'Titular'";
-        System.out.println(rsUsuario.getInt("id_persona_usuario"));
-        ResultSet pers= SqlMetodo.runQuery(consulta);
-        if (pers.next() == true){
-            Macros.setCUIT_PROPIO(pers.getString("nrodoc_persona"));
-            Macros.setRazonSocial(pers.getString("razonsocial_persona"));
-            Macros.setCalle(pers.getString("direccion_persona"));
-            Macros.setCiudad(pers.getString("nombre_ciudad"));
-            Macros.setProvincia(pers.getString("nombre_provincia")); 
-            Macros.setTelefono(pers.getString("telefono_persona"));
-            Macros.setTIPO_USUARIO(pers.getString("tipo_persona"));
-        }      
-    }    
-
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JButton btnContinuar;
     public static javax.swing.JCheckBox chbRecordar;
