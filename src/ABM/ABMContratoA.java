@@ -40,7 +40,13 @@ public class ABMContratoA extends javax.swing.JFrame {
     private java.util.Date fechaProximoCobro;
     private boolean editado=false;
     private int id = -1;
-    private Date FechaContratoOriginal;
+    
+    public enum ResultadoReajuste {
+        COMPLETADO,
+        POSTERGADO,
+        CANCELADO,
+        ERROR
+    }
     
     private Tripla inmueble;
     private final ContratoAlquilerService contratoAlquilerService = new ContratoAlquilerService(
@@ -955,39 +961,106 @@ public class ABMContratoA extends javax.swing.JFrame {
         return Integer.parseInt(tripla.getPrimero().toString());
     }
     
-    public static boolean ajustarImporteAlquiler(Frame parent, int idContrato){
-        try {
-            List<PropuestaReajusteDTO> propuestas = REAJUSTE_SERVICE.proponer(idContrato);
-            List<ReajusteConfirmadoDTO> confirmados = new ArrayList<ReajusteConfirmadoDTO>();
-            BigDecimal anteriorAceptado = null;
-            for (PropuestaReajusteDTO propuesta : propuestas) {
-                BigDecimal sugerido = propuesta.getImporteSugerido();
-                if (anteriorAceptado != null) {
-                    BigDecimal factor = propuesta.getImporteSugerido().divide(
-                            propuesta.getImporteAnterior(), 10, RoundingMode.HALF_UP);
-                    sugerido = anteriorAceptado.multiply(factor).setScale(2, RoundingMode.HALF_UP);
-                }
-                Date fecha = Date.from(propuesta.getFechaVigencia()
-                        .atStartOfDay(ZoneId.systemDefault()).toInstant());
-                SeleccionarTipoReajuste dialogo = new SeleccionarTipoReajuste(
-                        parent, true, fecha,
-                        anteriorAceptado == null ? propuesta.getImporteAnterior() : anteriorAceptado,
-                        sugerido);
-                dialogo.setVisible(true);
-                if (!dialogo.ok) return false;
-                anteriorAceptado = dialogo.getImporteDecimal();
-                confirmados.add(new ReajusteConfirmadoDTO(propuesta.getFechaVigencia(),
-                        propuesta.getProximoAjuste(), anteriorAceptado));
-            }
-            REAJUSTE_SERVICE.aplicar(idContrato, confirmados);
-            return true;
-        } catch (ReajusteAlquilerException | RuntimeException ex) {
-            Datos.Procedimientos.escribirEnLog("Error al reajustar alquiler: " + ex.toString());
-            JOptionPane.showMessageDialog(parent, ex.getMessage(),
-                    "No se pudo actualizar el alquiler", JOptionPane.ERROR_MESSAGE);
-            return false;
-        }
+    public static boolean ajustarImporteAlquiler(
+        Frame parent, int idContrato) {
+
+        return procesarReajusteAlquiler(parent, idContrato) == ResultadoReajuste.COMPLETADO;
     }
+    
+    public static ResultadoReajuste procesarReajusteAlquiler(
+            Frame parent, int idContrato) {
+
+        try {
+
+            List<PropuestaReajusteDTO> propuestas =
+                    REAJUSTE_SERVICE.proponer(idContrato);
+
+            List<ReajusteConfirmadoDTO> confirmados =
+                    new ArrayList<>();
+
+            BigDecimal anteriorAceptado = null;
+
+            for (PropuestaReajusteDTO propuesta : propuestas) {
+
+                BigDecimal sugerido =
+                        propuesta.getImporteSugerido();
+
+                if (anteriorAceptado != null) {
+
+                    BigDecimal factor =
+                            propuesta.getImporteSugerido().divide(
+                                    propuesta.getImporteAnterior(),
+                                    10,
+                                    RoundingMode.HALF_UP);
+
+                    sugerido = anteriorAceptado
+                            .multiply(factor)
+                            .setScale(2, RoundingMode.HALF_UP);
+                }
+
+                Date fecha = Date.from(
+                        propuesta.getFechaVigencia()
+                                .atStartOfDay(ZoneId.systemDefault())
+                                .toInstant());
+
+                SeleccionarTipoReajuste dialogo =
+                        new SeleccionarTipoReajuste(
+                                parent,
+                                true,
+                                fecha,
+                                anteriorAceptado == null
+                                        ? propuesta.getImporteAnterior()
+                                        : anteriorAceptado,
+                                sugerido);
+
+                dialogo.setVisible(true);
+
+                // Postergación voluntaria
+                if (dialogo.ajustarLuego) {
+
+                    return ResultadoReajuste.POSTERGADO;
+                }
+
+                // Cancelación mediante Escape o X
+                if (!dialogo.ok) {
+
+                    return ResultadoReajuste.CANCELADO;
+                }
+
+                anteriorAceptado = dialogo.getImporteDecimal();
+
+                if (anteriorAceptado == null
+                        || anteriorAceptado.signum() <= 0) {
+
+                    throw new IllegalArgumentException(
+                            "El importe del reajuste no es válido.");
+                }
+
+                confirmados.add(
+                        new ReajusteConfirmadoDTO(
+                                propuesta.getFechaVigencia(),
+                                propuesta.getProximoAjuste(),
+                                anteriorAceptado));
+            }
+
+            REAJUSTE_SERVICE.aplicar(idContrato, confirmados);
+
+            return ResultadoReajuste.COMPLETADO;
+
+        } catch (ReajusteAlquilerException | RuntimeException ex) {
+
+            Datos.Procedimientos.escribirEnLog(
+                    "Error al reajustar alquiler: " + ex);
+
+            JOptionPane.showMessageDialog(
+                    parent,
+                    ex.getMessage(),
+                    "No se pudo actualizar el alquiler",
+                    JOptionPane.ERROR_MESSAGE);
+
+            return ResultadoReajuste.ERROR;
+        }
+    }    
     
     /** Compatibilidad legacy: este argumento historicamente fue el numero comercial. */
     public void editar(int numeroContrato){
@@ -1036,7 +1109,6 @@ public class ABMContratoA extends javax.swing.JFrame {
         cbEstado.setSelectedItem(contrato.getEstado());
         Date inicio = date(contrato.getFechaInicio());
         FechaContrato.setDate(inicio);
-        FechaContratoOriginal = inicio;
         fechaFinContrato.setDate(date(contrato.getFechaFin()));
         rbtnHonorariosPorc.setSelected(contrato.getTipoComision() == 1);
         rbtnHonorariosEfe.setSelected(contrato.getTipoComision() != 1);

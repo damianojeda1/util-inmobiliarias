@@ -14,8 +14,15 @@ import java.util.List;
 public final class SelectorPersonaServiceTest {
     public static void main(String[] args) throws Exception {
         delegatesNormalizedValues();
+        listsEveryPersonOfType();
         rejectsInvalidTypeBeforeConnecting();
         System.out.println("SelectorPersonaServiceTest: OK");
+    }
+
+    private static void listsEveryPersonOfType() throws Exception {
+        DaoSpy dao=new DaoSpy();ConnectionSpy connection=new ConnectionSpy();
+        service(dao,connection).listarTodosDelTipo(" Cliente ");
+        eq("Cliente",dao.allType,"tipo completo");ok(connection.commit,"commit completo");
     }
 
     private static void delegatesNormalizedValues() throws Exception {
@@ -39,7 +46,8 @@ public final class SelectorPersonaServiceTest {
     }
 
     private static final class DaoSpy implements SelectorPersonaDAO {
-        String type, search;
+        String type, search, allType;
+        @Override public List<PersonaSeleccionDTO> findByType(Connection c,String t){allType=t;return Collections.emptyList();}
         @Override public List<PersonaSeleccionDTO> findActive(Connection c, String t, String s) {
             type=t; search=s; return Collections.emptyList();
         }

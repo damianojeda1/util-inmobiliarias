@@ -290,6 +290,19 @@ public final class JdbcContratoAlquilerDAO implements ContratoAlquilerDAO {
     }
 
     @Override
+    public void updateInmuebleParaAlta(Connection connection, ContratoAlquilerGuardarDTO contrato)
+            throws SQLException {
+        String sql = "UPDATE inmobiliaria.inmueble SET estado_inmueble = ?, "
+                + "valoralquiler_inmueble = ? WHERE id_inmueble = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, contrato.getEstado());
+            statement.setBigDecimal(2, contrato.getMontoInicial());
+            statement.setInt(3, contrato.getIdInmueble());
+            requireOneRow(statement.executeUpdate(), "inmueble", contrato.getIdInmueble());
+        }
+    }
+
+    @Override
     public void updateEstadoInmueble(Connection connection, int idInmueble, String estado)
             throws SQLException {
         String sql = "UPDATE inmobiliaria.inmueble SET estado_inmueble = ? WHERE id_inmueble = ?";

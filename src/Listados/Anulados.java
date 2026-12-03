@@ -6,15 +6,12 @@
 package Listados;
 
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
 import inmobiliaria.facturacion.dao.jdbc.JdbcListadoComprobanteDAO;
 import inmobiliaria.facturacion.dto.ComprobanteListadoDTO;
 import inmobiliaria.facturacion.service.ListadoComprobanteException;
 import inmobiliaria.facturacion.service.ListadoComprobanteService;
 import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
 import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;

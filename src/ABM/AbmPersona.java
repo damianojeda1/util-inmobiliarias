@@ -38,8 +38,6 @@ public class AbmPersona extends javax.swing.JFrame {
 
     public void mostrar(String nombre){
         Datos.Procedimientos.llenarCBProvincia(this.cbProvincia);
-        this.cbProvincia.setSelectedIndex(5);
-        this.cbLocalidad.setSelectedIndex(1313);
         this.setTitle("Carga de Cliente");
         ponerTodoEnBlanco(true);
         this.setVisible(true);    
@@ -47,6 +45,14 @@ public class AbmPersona extends javax.swing.JFrame {
             this.tfNombre.setText(nombre);
             seleccionar(nombre);
         }        
+    }
+
+    public void mostrar(int idPersona){
+        Datos.Procedimientos.llenarCBProvincia(this.cbProvincia);
+        this.setTitle("Carga de Cliente");
+        ponerTodoEnBlanco(true);
+        this.setVisible(true);
+        seleccionar(idPersona);
     }
     
     private void ponerTodoEnBlanco(boolean nombre){
@@ -56,13 +62,15 @@ public class AbmPersona extends javax.swing.JFrame {
         this.tfTel.setText("");
         this.tfDomicilio.setText("");
         this.tfMail.setText("");    
-        this.cbProvincia.setSelectedIndex(5);
-        this.cbLocalidad.setSelectedIndex(1313);
+        Datos.Procedimientos.seleccionarRioCuarto(cbProvincia, cbLocalidad);
         this.personaSeleccionada = -1;
     }
     
     private void seleccionar(String nombre){
         try{inmobiliaria.persona.dto.PersonaDetalleDTO p=personaDetalleService().buscar(nombre);if(p==null){personaSeleccionada=-1;ponerTodoEnBlanco(false);return;}personaSeleccionada=p.getId();tfNombre.setText(p.getNombre());tfDNI.setText(p.getDocumento());tfMail.setText(p.getMail());tfTel.setText(p.getTelefono());tfDomicilio.setText(p.getDireccion());cbProvincia.setSelectedItem(new Tripla(p.getProvincia(),null,p.getNombreProvincia()));cbLocalidad.setSelectedItem(new Tripla(p.getCiudad(),null,p.getNombreCiudad()));}catch(inmobiliaria.persona.service.BajaPersonaException e){Datos.Procedimientos.escribirEnLog("Error cargando persona: "+e);JOptionPane.showMessageDialog(this,e.getMessage());}
+    }
+    private void seleccionar(int id){
+        try{inmobiliaria.persona.dto.PersonaDetalleDTO p=personaDetalleService().buscar(id);if(p==null){personaSeleccionada=-1;ponerTodoEnBlanco(false);return;}personaSeleccionada=p.getId();tfNombre.setText(p.getNombre());tfDNI.setText(p.getDocumento());tfMail.setText(p.getMail());tfTel.setText(p.getTelefono());tfDomicilio.setText(p.getDireccion());cbProvincia.setSelectedItem(new Tripla(p.getProvincia(),null,p.getNombreProvincia()));cbLocalidad.setSelectedItem(new Tripla(p.getCiudad(),null,p.getNombreCiudad()));}catch(inmobiliaria.persona.service.BajaPersonaException e){Datos.Procedimientos.escribirEnLog("Error cargando persona por ID: "+e);JOptionPane.showMessageDialog(this,e.getMessage());}
     }
     private inmobiliaria.persona.service.PersonaDetalleService personaDetalleService(){return new inmobiliaria.persona.service.PersonaDetalleService(new inmobiliaria.persona.dao.jdbc.JdbcPersonaDetalleDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));}
     @SuppressWarnings("unchecked")
@@ -458,6 +466,10 @@ public class AbmPersona extends javax.swing.JFrame {
     private void guardar(){
         if (controlesOk()){          
             Tripla loc = (Tripla) this.cbLocalidad.getSelectedItem();
+            if (loc == null) {
+                JOptionPane.showMessageDialog(this, "Seleccione una localidad.");
+                return;
+            }
             if (personaSeleccionada==-1){
                 altaCliente(this.tfNombre.getText(),"DNI",
                                             this.tfDNI.getText(),this.tfMail.getText(),

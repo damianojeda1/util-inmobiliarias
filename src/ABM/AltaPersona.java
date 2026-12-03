@@ -367,8 +367,6 @@ public class AltaPersona extends javax.swing.JDialog {
 
     public void mostrar(String nombre){
         Datos.Procedimientos.llenarCBProvincia(this.cbProvincia);
-        this.cbProvincia.setSelectedIndex(5);
-        this.cbLocalidad.setSelectedIndex(1313);
         this.setTitle("Carga de Cliente");
         ponerTodoEnBlanco(true);
         this.setVisible(true);    
@@ -385,8 +383,7 @@ public class AltaPersona extends javax.swing.JDialog {
         this.tfTel.setText("");
         this.tfDomicilio.setText("");
         this.tfMail.setText("");    
-        this.cbProvincia.setSelectedIndex(5);
-        this.cbLocalidad.setSelectedIndex(1313);
+        Datos.Procedimientos.seleccionarRioCuarto(cbProvincia, cbLocalidad);
         this.idPersona = -1;
     }
     
@@ -397,6 +394,10 @@ public class AltaPersona extends javax.swing.JDialog {
     private void guardar(){
         if (controlesOk()){          
             Tripla loc = (Tripla) this.cbLocalidad.getSelectedItem();
+            if (loc == null) {
+                JOptionPane.showMessageDialog(this, "Seleccione una localidad.");
+                return;
+            }
             if (idPersona==-1){
                 idPersona = altaCliente(this.tfNombre.getText(),"DNI",
                                             this.tfDNI.getText(),this.tfMail.getText(),

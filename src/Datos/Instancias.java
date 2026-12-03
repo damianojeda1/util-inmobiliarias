@@ -18,7 +18,7 @@ public class Instancias {
    public ABM.ABMInmuebles abmInmuebles;
    public ABM.ABMLocal abmLocal;
    public ABM.ABMGalpon abmGalpon;
-   public ABM.ABMContratoA abmContratoA;
+   public ABM.ABMContratoA1 abmContratoA;
    public ABM.ABMContratoV abmContratoV;
    public Facturacion.Facturacion facturacion;
    public Contabilidad.CuentaCorriente cuentaCorriente;

@@ -54,6 +54,9 @@ import javax.swing.JTable;
 import org.apache.poi.hssf.usermodel.HSSFRow;
 import org.apache.poi.hssf.usermodel.HSSFSheet;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import java.text.NumberFormat;
+import java.util.Locale;
+import java.io.File;
 
 /**
  *
@@ -131,131 +134,321 @@ public class Estadisticas extends javax.swing.JDialog {
             btnGenerar.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));
         }
     }
-
-    private void estadisticasDeProdsLegacy(){     
-        try {
-            btnGenerar.setCursor(new Cursor(Cursor.WAIT_CURSOR));
-            int row = 0;
-            HSSFWorkbook workbook = new HSSFWorkbook(new FileInputStream("src/Reportes/estadisticas/productos.xls"));
-            HSSFSheet sheet = workbook.getSheetAt(0);  
-            //FECHA
-            String fechaD = new SimpleDateFormat("dd/MM/yyyy").format(this.dtFechaDesde.getDate());
-            String fechaH = new SimpleDateFormat("dd/MM/yyyy").format(this.dtFechaHasta.getDate());
-            sheet.getRow(row).getCell(1).setCellValue("ESTADISTICAS EN VENTAS DESDE "+fechaD+" HASTA "+fechaH);        
-            row += 3;
-            String consultaProductos = "SELECT descripcion_itemcomprobante, SUM(cantidad_itemcomprobante) as cantidad\n" +
-                "FROM inmobiliaria.itemcomprobante \n" +
-                "	INNER JOIN inmobiliaria.producto ON id_producto = id_producto_itemcomprobante\n" +
-                "	INNER JOIN inmobiliaria.categoria ON id_categoria = id_categoria_producto\n" +
-                "	INNER JOIN inmobiliaria.comprobante ON id_comprobante = id_comprobante_itemcomprobante\n" +
-                "WHERE tipo_comprobante='Recibo X' AND fecha_comprobante>='"+fechaD.toString()+"' \n"+
-                "      AND fecha_comprobante<='"+fechaH.toString()+"' AND estado_comprobante='Aprobado'\n" +
-                "GROUP BY descripcion_itemcomprobante\n" +
-                "ORDER BY cantidad DESC;";
-            java.sql.ResultSet rsProd = ProcedimientosSQL.SqlMetodo.runQuery(consultaProductos);
-            while (rsProd.next()){
-                RowCopy.copyRow(workbook, sheet, row, row+1);
-                HSSFRow fila = sheet.getRow(row);
-                fila.getCell(1).setCellValue(rsProd.getString(1));
-                fila.getCell(2).setCellValue(rsProd.getInt(2));
-                row++;
-            }
-            row += 4;
-            String consultaCategorias = "SELECT nombre_categoria, SUM(cantidad_itemcomprobante) as cantidad, SUM(cantidad_itemcomprobante * preciounitario_itemcomprobante) as total\n" +
-                "FROM (((inmobiliaria.itemcomprobante \n" +
-                "	INNER JOIN inmobiliaria.producto ON id_producto = id_producto_itemcomprobante)\n" +
-                "	INNER JOIN inmobiliaria.categoria ON id_categoria = id_categoria_producto)\n" +
-                "	INNER JOIN inmobiliaria.comprobante ON id_comprobante = id_comprobante_itemcomprobante)\n" +
-                "WHERE tipo_comprobante='Recibo X' AND fecha_comprobante>='"+fechaD.toString()+"' \n"+
-                "      AND fecha_comprobante<='"+fechaH.toString()+"' AND estado_comprobante='Aprobado'\n" +
-                "GROUP BY id_categoria\n" +
-                "ORDER BY cantidad DESC;";
-            java.sql.ResultSet rsCat = ProcedimientosSQL.SqlMetodo.runQuery(consultaCategorias);
-            float total=0;
-            while (rsCat.next()){
-                RowCopy.copyRow(workbook, sheet, row, row+1);
-                HSSFRow fila = sheet.getRow(row);
-                fila.getCell(1).setCellValue(rsCat.getString(1));
-                fila.getCell(2).setCellValue(rsCat.getInt(2));
-                fila.getCell(3).setCellValue("$"+rsCat.getFloat(3));
-                total += rsCat.getFloat(3);
-                row++;
-            }
-            row+=2;
-            sheet.getRow(row).getCell(2).setCellValue("$"+Datos.Procedimientos.truncar(total));
-
-            //GUARDAR
-            String fechaDesde = new SimpleDateFormat("ddMMyyyy").format(this.dtFechaDesde.getDate());
-            String fechaHasta = new SimpleDateFormat("ddMMyyyy").format(this.dtFechaHasta.getDate());            
-            guardarXLS(workbook,"Ventas","EstadisticasProds"+fechaDesde+"-"+fechaHasta+".xls");
-            btnGenerar.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));
-        }  catch (Exception ex){
-            ex.printStackTrace();
-            Datos.Procedimientos.escribirEnLog("Impresion estads de prods!! \n"+ex.toString());
-        }    
-    }  
     
-    public static void imprimirMovimientos(String datos, JTable tbl){
+    public static void imprimirMovimientos(String datos, JTable tbl) {
+
+        final BaseColor verdeOscuro = new BaseColor(27, 65, 51);
+        final BaseColor texto = new BaseColor(40, 48, 45);
+        final BaseColor gris = new BaseColor(90, 103, 96);
+        final BaseColor borde = new BaseColor(221, 229, 224);
+        final BaseColor alternado = new BaseColor(245, 248, 247);
+        final BaseColor liquidacion = new BaseColor(232, 242, 236);
+        final BaseColor rojo = new BaseColor(170, 45, 45);
+        final BaseColor azul = new BaseColor(54, 95, 142);
+
+        final Font fuenteTitulo = FontFactory.getFont(
+                FontFactory.HELVETICA, 17, Font.BOLD, verdeOscuro);
+
+        final Font fuenteCabecera = FontFactory.getFont(
+                FontFactory.HELVETICA, 10, Font.BOLD, BaseColor.WHITE);
+
+        final Font fuenteDatos = FontFactory.getFont(
+                FontFactory.HELVETICA, 11, Font.NORMAL, texto);
+
+        final Font fuenteNormal = FontFactory.getFont(
+                FontFactory.HELVETICA, 9, Font.NORMAL, texto);
+
+        final Font fuenteFecha = FontFactory.getFont(
+                FontFactory.HELVETICA, 9, Font.NORMAL, gris);
+
+        final Font fuenteImporte = FontFactory.getFont(
+                FontFactory.HELVETICA, 9, Font.BOLD, verdeOscuro);
+
+        final Font fuenteNegativo = FontFactory.getFont(
+                FontFactory.HELVETICA, 9, Font.BOLD, rojo);
+
+        final Font fuenteLiquidacion = FontFactory.getFont(
+                FontFactory.HELVETICA, 9, Font.BOLD, azul);
+
+        final NumberFormat formatoImporte =
+                NumberFormat.getNumberInstance(new Locale("es", "AR"));
+
+        formatoImporte.setMinimumFractionDigits(2);
+        formatoImporte.setMaximumFractionDigits(2);
+
+        Document documento = new Document(
+                PageSize.A4, 30, 30, 30, 30);
+
         try {
-            Document documento = new Document(PageSize.A4, 36.0f, 36.0f, 10.0f, 36.0f); //4° es el margin top
-            // Se crea el OutputStream para el fichero donde queremos dejar el pdf.
-            java.io.File folder = new java.io.File(System.getProperty("user.home") + "/Reportes/Movimientos/");
-            if (!folder.isDirectory())
-                folder.mkdirs(); 
-            String fechaDir = new SimpleDateFormat("ddMMyyyy").format(new java.util.Date());
-            String fecha = new SimpleDateFormat("dd/MM/yyyy").format(new java.util.Date());
-            FileOutputStream ficheroPdf = new FileOutputStream(System.getProperty("user.home") + "/Reportes/Movimientos/"+fechaDir+".pdf");
-            // Se asocia el documento al OutputStream y se indica que el espaciado entre
-            // lineas sera de 20. Esta llamada debe hacerse antes de abrir el documento
-            PdfWriter.getInstance(documento,ficheroPdf).setInitialLeading(20);
-            // Se abre el documento.
-            documento.open();  
-            
-            Image foto = Image.getInstance("src/Recursos/sai/sai30.PNG");
-            foto.scaleToFit(350, 80);
-            foto.setAbsolutePosition(450f, 750f);
-            documento.add(foto);            
-            
-            
-            Paragraph pfecha = new Paragraph("MOVIMIENTOS DE CONTRATO  -  "+fecha+"                                        \n ",FontFactory.getFont("arial", 12, Font.BOLD, BaseColor.BLACK));   
-            pfecha.setAlignment(Element.ALIGN_RIGHT);
-            documento.add(pfecha);
-            Paragraph ptitulo = new Paragraph(datos,FontFactory.getFont("arial", 12, Font.BOLD, BaseColor.BLACK));
-            documento.add(ptitulo);
-            documento.add(new Paragraph(" "));
-            
-            PdfPTable tabla = new PdfPTable(3);
-            float[] medidaCeldas = {0.6f, 2f, 0.4f};
-            tabla.setWidths(medidaCeldas);
-            PdfPCell cell = new PdfPCell(new Phrase("Fecha",FontFactory.getFont("arial", 11, Font.BOLD, BaseColor.BLACK)));
-            cell.setBackgroundColor(BaseColor.LIGHT_GRAY);
-            cell.setHorizontalAlignment(Element.ALIGN_CENTER);
-            tabla.addCell(cell);
-            cell.setPhrase(new Phrase("Descripción",FontFactory.getFont("arial", 11, Font.BOLD, BaseColor.BLACK)));
-            cell.setHorizontalAlignment(Element.ALIGN_CENTER);
-            tabla.addCell(cell);
-            cell.setPhrase(new Phrase("Monto",FontFactory.getFont("arial", 11, Font.BOLD, BaseColor.BLACK)));
-            cell.setHorizontalAlignment(Element.ALIGN_CENTER);
-            tabla.addCell(cell);
-            
-            for (int i=0; i<tbl.getRowCount(); i++){
-                tabla.addCell(new Phrase(tbl.getValueAt(i, 0).toString(),FontFactory.getFont("arial", 11)));
-                tabla.addCell(new Phrase(tbl.getValueAt(i, 1).toString(),FontFactory.getFont("arial", 11)));
-                PdfPCell cell1 = new PdfPCell(new Phrase(String.format("%.2f",(Float) tbl.getValueAt(i, 2)),FontFactory.getFont("arial", 11)));
-                cell1.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                tabla.addCell(cell1);                
+
+            if (tbl.getColumnCount() != 4) {
+                throw new IllegalArgumentException(
+                        "El reporte requiere cuatro columnas.");
             }
 
-            tabla.setWidthPercentage(100);            
-            documento.add(tabla);             
-            documento.close();      
-            java.io.File miArchivo = new java.io.File(System.getProperty("user.home") + "/Reportes/Movimientos/"+fechaDir+".pdf");
-            java.awt.Desktop.getDesktop().open(miArchivo);
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(null, "No se puede generar, cierre los reportes generados que haya abierto");
-            e.printStackTrace();
-            Datos.Procedimientos.escribirEnLog(e.toString());
-        }        
+            if (tbl.getRowCount() == 0) {
+                JOptionPane.showMessageDialog(null,
+                        "No hay movimientos para imprimir.");
+                return;
+            }
+
+            File folder = new File(
+                    System.getProperty("user.home")
+                    + "/Reportes/Movimientos/");
+
+            if (!folder.isDirectory() && !folder.mkdirs()) {
+                throw new IOException(
+                        "No se pudo crear la carpeta de reportes.");
+            }
+
+            String fechaArchivo =
+                    new SimpleDateFormat("yyyyMMdd_HHmmss_SSS")
+                            .format(new Date());
+
+            String fecha =
+                    new SimpleDateFormat("dd/MM/yyyy")
+                            .format(new Date());
+
+            File archivo = new File(
+                    folder,
+                    "Movimientos_" + fechaArchivo + ".pdf");
+
+            try (FileOutputStream salida =
+                    new FileOutputStream(archivo)) {
+
+                PdfWriter.getInstance(documento, salida);
+
+                documento.open();
+
+                try {
+
+                    // =========================================
+                    // TÍTULO
+                    // =========================================
+
+                    Paragraph titulo = new Paragraph(
+                            "MOVIMIENTOS DEL CONTRATO",
+                            fuenteTitulo);
+
+                    titulo.setSpacingAfter(4);
+                    documento.add(titulo);
+
+                    Paragraph fechaReporte = new Paragraph(
+                            "Fecha de emisión: " + fecha,
+                            fuenteFecha);
+
+                    fechaReporte.setSpacingAfter(12);
+                    documento.add(fechaReporte);
+
+                    // =========================================
+                    // INFORMACIÓN DEL CONTRATO
+                    // =========================================
+
+                    PdfPTable ficha = new PdfPTable(1);
+                    ficha.setWidthPercentage(100);
+
+                    PdfPCell celdaDatos = new PdfPCell(
+                            new Phrase(datos, fuenteDatos));
+
+                    celdaDatos.setBackgroundColor(
+                            new BaseColor(241, 245, 243));
+
+                    celdaDatos.setBorderColor(borde);
+                    celdaDatos.setPadding(12);
+
+                    ficha.addCell(celdaDatos);
+                    ficha.setSpacingAfter(14);
+
+                    documento.add(ficha);
+
+                    // =========================================
+                    // TABLA DE MOVIMIENTOS
+                    // =========================================
+
+                    PdfPTable tabla = new PdfPTable(4);
+
+                    tabla.setWidths(new float[]{
+                        0.85f, // Fecha
+                        1.35f, // Comprobante
+                        2.40f, // Detalle
+                        1.20f  // Importe
+                    });
+
+                    tabla.setWidthPercentage(100);
+
+                    String[] encabezados = {
+                        "Fecha",
+                        "Comprobante",
+                        "Detalle",
+                        "Importe"
+                    };
+
+                    for (String encabezado : encabezados) {
+
+                        PdfPCell celda = new PdfPCell(
+                                new Phrase(encabezado, fuenteCabecera));
+
+                        celda.setBackgroundColor(verdeOscuro);
+                        celda.setBorderColor(verdeOscuro);
+                        celda.setPadding(8);
+
+                        celda.setHorizontalAlignment(
+                                Element.ALIGN_CENTER);
+
+                        tabla.addCell(celda);
+                    }
+
+                    // Repetir encabezados en cada página
+                    tabla.setHeaderRows(1);
+
+                    // =========================================
+                    // MOVIMIENTOS
+                    // =========================================
+
+                    for (int i = 0; i < tbl.getRowCount(); i++) {
+
+                        int filaModelo = tbl.convertRowIndexToModel(i);
+
+                        Object valorFecha =
+                                tbl.getModel().getValueAt(filaModelo, 0);
+
+                        Object valorComprobante =
+                                tbl.getModel().getValueAt(filaModelo, 1);
+
+                        Object valorDetalle =
+                                tbl.getModel().getValueAt(filaModelo, 2);
+
+                        Object valorImporte =
+                                tbl.getModel().getValueAt(filaModelo, 3);
+
+                        String fechaMovimiento =
+                                valorFecha == null
+                                        ? ""
+                                        : valorFecha.toString();
+
+                        String tipoComprobante =
+                                valorComprobante == null
+                                        ? ""
+                                        : valorComprobante.toString();
+
+                        String detalle =
+                                valorDetalle == null
+                                        ? ""
+                                        : valorDetalle.toString();
+
+                        BigDecimal importe =
+                                obtenerImporteMovimiento(valorImporte);
+
+                        boolean esLiquidacion =
+                                "Liquidacion".equalsIgnoreCase(
+                                        tipoComprobante)
+                                || "Liquidación".equalsIgnoreCase(
+                                        tipoComprobante);
+
+                        BaseColor fondo = esLiquidacion
+                                ? liquidacion
+                                : i % 2 == 0
+                                        ? BaseColor.WHITE
+                                        : alternado;
+
+                        // Fecha
+                        tabla.addCell(crearCeldaMovimiento(
+                                fechaMovimiento,
+                                fuenteFecha,
+                                fondo,
+                                borde,
+                                Element.ALIGN_CENTER));
+
+                        // Comprobante
+                        tabla.addCell(crearCeldaMovimiento(
+                                esLiquidacion
+                                        ? "Liquidación"
+                                        : tipoComprobante,
+                                esLiquidacion
+                                        ? fuenteLiquidacion
+                                        : fuenteNormal,
+                                fondo,
+                                borde,
+                                Element.ALIGN_LEFT));
+
+                        // Detalle
+                        tabla.addCell(crearCeldaMovimiento(
+                                detalle,
+                                fuenteNormal,
+                                fondo,
+                                borde,
+                                Element.ALIGN_LEFT));
+
+                        // Importe
+                        tabla.addCell(crearCeldaMovimiento(
+                                "$ " + formatoImporte.format(importe),
+                                importe.signum() < 0
+                                        ? fuenteNegativo
+                                        : fuenteImporte,
+                                fondo,
+                                borde,
+                                Element.ALIGN_RIGHT));
+                    }
+
+                    documento.add(tabla);
+
+                    // =========================================
+                    // PIE DEL REPORTE
+                    // =========================================
+
+                    Paragraph pie = new Paragraph(
+                            "Util - Gestión Inmobiliaria"
+                            + "  |  Movimientos: " + tbl.getRowCount(),
+                            fuenteFecha);
+
+                    pie.setSpacingBefore(12);
+                    pie.setAlignment(Element.ALIGN_RIGHT);
+
+                    documento.add(pie);
+
+                } finally {
+
+                    documento.close();
+                }
+            }
+
+            java.awt.Desktop.getDesktop().open(archivo);
+
+        } catch (Exception ex) {
+
+            ex.printStackTrace();
+
+            Datos.Procedimientos.escribirEnLog(
+                    "Error al imprimir movimientos: " + ex);
+
+            JOptionPane.showMessageDialog(
+                    null,
+                    "No se pudo generar el reporte.\n"
+                    + ex.getMessage(),
+                    "Error de impresión",
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }   
+    
+    private static BigDecimal obtenerImporteMovimiento(Object valor) {
+
+        if (valor == null) {
+            throw new IllegalArgumentException(
+                    "El movimiento no tiene un importe válido.");
+        }
+
+        if (valor instanceof BigDecimal) {
+            return (BigDecimal) valor;
+        }
+
+        if (valor instanceof Number || valor instanceof String) {
+
+            return new BigDecimal(valor.toString().trim());
+        }
+
+        throw new IllegalArgumentException(
+                "Tipo de importe no reconocido: "
+                + valor.getClass().getName());
     }    
     
     public void resumenVentas(){     
@@ -324,6 +517,32 @@ public class Estadisticas extends javax.swing.JDialog {
             Datos.Procedimientos.escribirEnLog("Impresion resumen ventas!! \n"+ex.toString());
         }  
         btnGenerar.setCursor(new Cursor(Cursor.DEFAULT_CURSOR));
+    }    
+    
+    private static PdfPCell crearCeldaMovimiento(
+            String contenido,
+            Font fuente,
+            BaseColor fondo,
+            BaseColor borde,
+            int alineacion) {
+
+        PdfPCell celda = new PdfPCell(
+                new Phrase(contenido, fuente));
+
+        celda.setBackgroundColor(fondo);
+        celda.setBorderColor(borde);
+
+        celda.setBorderWidth(0.5f);
+
+        celda.setPaddingTop(6);
+        celda.setPaddingBottom(6);
+        celda.setPaddingLeft(7);
+        celda.setPaddingRight(7);
+
+        celda.setHorizontalAlignment(alineacion);
+        celda.setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+        return celda;
     }    
     
     public static void planillaCaja(Date dtCajaDiaria, JTable tblI, JTable tblE, String totalI, String totalE, String total){              
@@ -547,48 +766,6 @@ public class Estadisticas extends javax.swing.JDialog {
         }
         this.dispose();
     }//GEN-LAST:event_btnGenerarMousePressed
-
-    /**
-     * @param args the command line arguments
-     */
-    public static void main(String args[]) {
-        /* Set the Nimbus look and feel */
-        //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
-        /* If Nimbus (introduced in Java SE 6) is not available, stay with the default look and feel.
-         * For details see http://download.oracle.com/javase/tutorial/uiswing/lookandfeel/plaf.html 
-         */
-        try {
-            for (javax.swing.UIManager.LookAndFeelInfo info : javax.swing.UIManager.getInstalledLookAndFeels()) {
-                if ("Nimbus".equals(info.getName())) {
-                    javax.swing.UIManager.setLookAndFeel(info.getClassName());
-                    break;
-                }
-            }
-        } catch (ClassNotFoundException ex) {
-            java.util.logging.Logger.getLogger(Estadisticas.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
-        } catch (InstantiationException ex) {
-            java.util.logging.Logger.getLogger(Estadisticas.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
-        } catch (IllegalAccessException ex) {
-            java.util.logging.Logger.getLogger(Estadisticas.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
-        } catch (javax.swing.UnsupportedLookAndFeelException ex) {
-            java.util.logging.Logger.getLogger(Estadisticas.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
-        }
-        //</editor-fold>
-
-        /* Create and display the dialog */
-        java.awt.EventQueue.invokeLater(new Runnable() {
-            public void run() {
-                Estadisticas dialog = new Estadisticas(new javax.swing.JFrame(), true, 0);
-                dialog.addWindowListener(new java.awt.event.WindowAdapter() {
-                    @Override
-                    public void windowClosing(java.awt.event.WindowEvent e) {
-                        System.exit(0);
-                    }
-                });
-                dialog.setVisible(true);
-            }
-        });
-    }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private org.edisoncor.gui.button.ButtonColoredAction btnGenerar;

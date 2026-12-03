@@ -1,0 +1,1 @@
+package inmobiliaria.contrato.dao;import inmobiliaria.contrato.dto.ContratoVentaDTO;import java.sql.*;public interface ContratoVentaDAO{boolean existsNumber(Connection c,int numero)throws SQLException;boolean lockProperty(Connection c,int id)throws SQLException;int insert(Connection c,ContratoVentaDTO d)throws SQLException;int markSold(Connection c,int id)throws SQLException;}

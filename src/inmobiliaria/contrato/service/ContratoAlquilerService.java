@@ -41,7 +41,7 @@ public final class ContratoAlquilerService {
                         throw new SQLException("Ya existe el numero de contrato " + contrato.getNumeroContrato(), "23505");
                     }
                     int idContrato = dao.insert(connection, contrato);
-                    dao.updateEstadoInmueble(connection, contrato.getIdInmueble(), contrato.getEstado());
+                    dao.updateInmuebleParaAlta(connection, contrato);
                     for (Integer idGarante : contrato.getIdsGarantes()) {
                         dao.insertGarante(connection, idContrato, idGarante.intValue());
                     }

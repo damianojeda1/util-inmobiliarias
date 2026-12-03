@@ -1,0 +1,1 @@
+package inmobiliaria.inmueble.dao;import inmobiliaria.inmueble.dto.*;import java.sql.*;import java.util.*;public interface BusquedaInmuebleDAO{List<InmuebleListadoDTO> buscar(Connection c,BusquedaInmuebleCriteriosDTO f)throws SQLException;}

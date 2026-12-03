@@ -2,15 +2,12 @@ package Listados;
 
 import Datos.Procedimientos;
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
 import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
 import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
 import inmobiliaria.servicio.dao.jdbc.JdbcServicioComprobanteDAO;
 import inmobiliaria.servicio.dto.ComprobanteServiciosDTO;
 import inmobiliaria.servicio.service.ServicioComprobanteException;
 import inmobiliaria.servicio.service.ServicioComprobanteService;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;

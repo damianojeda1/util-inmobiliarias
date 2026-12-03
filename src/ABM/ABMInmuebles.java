@@ -2,11 +2,13 @@ package ABM;
 
 import Datos.Instancias;
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.LinkedList;
 import javax.swing.ImageIcon;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
+import javax.swing.JTextField;
 
 
 public class ABMInmuebles extends javax.swing.JFrame {
@@ -2240,7 +2242,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
         int idContrato = tieneContrato();
         if (idContrato>0){
             if (Datos.Instancias.getInstance().abmContratoA == null)
-                Datos.Instancias.getInstance().abmContratoA = new ABM.ABMContratoA();
+                Datos.Instancias.getInstance().abmContratoA = new ABM.ABMContratoA1();
             Datos.Instancias.getInstance().abmContratoA.editarPorId(idContrato);
             this.dispose();
         } else {
@@ -2606,11 +2608,12 @@ public class ABMInmuebles extends javax.swing.JFrame {
     }
     
     public void mostrar(){
-        setVisible(true);
         limpiar();
         editando = false;
+        Datos.Procedimientos.seleccionarRioCuarto(cbProvincia, cbLocalidad);
+        setVisible(true);
     }
-    
+
     private int tieneContrato(){
         try {
             return inmuebleDetalleService.contratoVigente(Integer.parseInt(idInmueble));
@@ -2656,23 +2659,33 @@ public class ABMInmuebles extends javax.swing.JFrame {
             return false;
         }
     }    
-    private boolean controlCasa(){
-        if (!Datos.Procedimientos.isNumber(this.tfEdificadoC.getText())){
-            JOptionPane.showMessageDialog(this, "Ingrese un valor válido de m2 edificados");
-            this.tfEdificadoC.grabFocus();
+    private static BigDecimal superficieEdificada(String texto) {
+        String valor = texto.trim().replace(',', '.');
+        if (!valor.matches("[0-9]+(\\.[0-9]{1,2})?")) {
+            throw new NumberFormatException();
+        }
+        BigDecimal superficie = new BigDecimal(valor).setScale(2, RoundingMode.UNNECESSARY);
+        if (superficie.precision() > 20) {
+            throw new NumberFormatException();
+        }
+        return superficie;
+    }
+
+    private boolean controlarSuperficieEdificada(JTextField campo) {
+        try {
+            superficieEdificada(campo.getText());
+            return true;
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Ingrese una superficie edificada válida, mayor o igual a cero y con hasta dos decimales.");
+            campo.grabFocus();
             return false;
-        }else{
-            if (this.tfEdificadoC.getText().contains(".")){
-                JOptionPane.showMessageDialog(this, "Los metros cuadrados edificados deben ser un número entero");
-                this.tfEdificadoC.grabFocus();
-                return false;
-            }else{
-                if (Integer.parseInt(this.tfEdificadoC.getText()) < 0){
-                    JOptionPane.showMessageDialog(this, "Los metros cuadrados edificados deben ser mayores a 0");
-                    this.tfEdificadoC.grabFocus();
-                    return false;
-                }
-            }
+        }
+    }
+
+    private boolean controlCasa(){
+        if (!controlarSuperficieEdificada(tfEdificadoC)) {
+            return false;
         }
         
         if (!Datos.Procedimientos.isNumber(this.tfAmbientesC.getText())){
@@ -2772,7 +2785,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
         this.taObsC.setText("");
     }
     private void guardarCasa(Objetos.Inmueble inm){
-        if (inm.getId()>-1){try {casaService.guardar(new inmobiliaria.inmueble.dto.CasaDTO(inm.getId(),new java.math.BigDecimal(tfEdificadoC.getText()),Integer.parseInt(tfBanoC.getText()),Integer.parseInt(tfAmbientesC.getText()),Integer.parseInt(tfDormC.getText()),rbtnPatioSC.isSelected(),Integer.parseInt(tfGarajeC.getText()),rbtnAsaSC.isSelected(),Integer.parseInt(tfPisosC.getText()),rbtnPileSC.isSelected(),rbtnQuinSC.isSelected(),taObsC.getText(),inm.getObservacion()));} catch(Exception ex){
+        if (inm.getId()>-1){try {casaService.guardar(new inmobiliaria.inmueble.dto.CasaDTO(inm.getId(),superficieEdificada(tfEdificadoC.getText()),Integer.parseInt(tfBanoC.getText()),Integer.parseInt(tfAmbientesC.getText()),Integer.parseInt(tfDormC.getText()),rbtnPatioSC.isSelected(),Integer.parseInt(tfGarajeC.getText()),rbtnAsaSC.isSelected(),Integer.parseInt(tfPisosC.getText()),rbtnPileSC.isSelected(),rbtnQuinSC.isSelected(),taObsC.getText(),inm.getObservacion()));} catch(Exception ex){
                 Datos.Procedimientos.escribirEnLog("Error en linea 505 metodo continuar() en la clase ABMCasa.java: "+ex);
                 JOptionPane.showMessageDialog(this,"No se pudo guardar la casa");
             }
@@ -2788,23 +2801,9 @@ public class ABMInmuebles extends javax.swing.JFrame {
             tfDptoD.grabFocus();
             return false;
         }       
-        if (!Datos.Procedimientos.isNumber(this.tfEdificadoD.getText())){
-            JOptionPane.showMessageDialog(this, "Ingrese un valor válido de m2 edificados");
-            this.tfEdificadoD.grabFocus();
+        if (!controlarSuperficieEdificada(tfEdificadoD)) {
             return false;
-        }else{
-            if (this.tfEdificadoD.getText().contains(".")){
-                JOptionPane.showMessageDialog(this, "Los metros cuadrados edificados deben ser un número entero");
-                this.tfEdificadoD.grabFocus();
-                return false;
-            }else{
-                if (Integer.parseInt(this.tfEdificadoD.getText()) < 0){
-                    JOptionPane.showMessageDialog(this, "Los metros cuadrados edificados deben ser mayores a 0");
-                    this.tfEdificadoD.grabFocus();
-                    return false;
-                }
-            }
-        }        
+        }
         if (!Datos.Procedimientos.isNumber(this.tfAmbientesD.getText())){
             JOptionPane.showMessageDialog(this, "Ingrese una cantidad válida para los ambientes");
             this.tfAmbientesD.grabFocus();
@@ -2896,7 +2895,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
             return false;
         }
     }    
-    private inmobiliaria.inmueble.dto.DepartamentoDTO datosDepartamento(int id,java.math.BigDecimal expensa){return new inmobiliaria.inmueble.dto.DepartamentoDTO(id,new java.math.BigDecimal(tfEdificadoD.getText()),expensa,Integer.parseInt(tfBanoD.getText()),Integer.parseInt(tfAmbientesD.getText()),rbtnBalconSD.isSelected(),Integer.parseInt(tfDormD.getText()),rbtnAsadorSD.isSelected(),cbPisoD.getSelectedIndex(),rbtnCocheraSD.isSelected(),tfDptoD.getText(),taObsD.getText(),"");}
+    private inmobiliaria.inmueble.dto.DepartamentoDTO datosDepartamento(int id,java.math.BigDecimal expensa){return new inmobiliaria.inmueble.dto.DepartamentoDTO(id,superficieEdificada(tfEdificadoD.getText()),expensa,Integer.parseInt(tfBanoD.getText()),Integer.parseInt(tfAmbientesD.getText()),rbtnBalconSD.isSelected(),Integer.parseInt(tfDormD.getText()),rbtnAsadorSD.isSelected(),cbPisoD.getSelectedIndex(),rbtnCocheraSD.isSelected(),tfDptoD.getText(),taObsD.getText(),"");}
     private void limpiarDepto(){
         this.tfAmbientesD.setText("0");
         this.tfBanoD.setText("0");
@@ -2909,23 +2908,9 @@ public class ABMInmuebles extends javax.swing.JFrame {
     //----------
     //LOCAL-----
     private boolean controlLocal(){
-        if (!Datos.Procedimientos.isNumber(this.tfEdificadoL.getText())){
-            JOptionPane.showMessageDialog(this, "Ingrese un valor válido de m2 edificados");
-            this.tfEdificadoL.grabFocus();
+        if (!controlarSuperficieEdificada(tfEdificadoL)) {
             return false;
-        }else{
-            if (this.tfEdificadoL.getText().contains(".")){
-                JOptionPane.showMessageDialog(this, "Los metros cuadrados edificados deben ser un número entero");
-                this.tfEdificadoL.grabFocus();
-                return false;
-            }else{
-                if (Integer.parseInt(this.tfEdificadoL.getText()) < 0){
-                    JOptionPane.showMessageDialog(this, "Los metros cuadrados edificados deben ser mayores a 0");
-                    this.tfEdificadoL.grabFocus();
-                    return false;
-                }
-            }
-        } 
+        }
         
         if (!Datos.Procedimientos.isNumber(this.tfAmbientesL.getText())){
             JOptionPane.showMessageDialog(this, "Ingrese una cantidad válida para los ambientes");
@@ -3021,7 +3006,7 @@ public class ABMInmuebles extends javax.swing.JFrame {
             return false;
         }
     }    
-    private inmobiliaria.inmueble.dto.LocalDTO datosLocal(int id,java.math.BigDecimal expensa){return new inmobiliaria.inmueble.dto.LocalDTO(id,expensa,Integer.parseInt(tfCapacidadCL.getText()),rbtnEstSL.isSelected(),Integer.parseInt(tfBanosL.getText()),rbtnCocinaSL.isSelected(),String.valueOf(cbCalefL.getSelectedItem()),new java.math.BigDecimal(tfEdificadoL.getText()),Integer.parseInt(tfAmbientesL.getText()),rbtnAireSL.isSelected(),taObsL.getText(),"");}
+    private inmobiliaria.inmueble.dto.LocalDTO datosLocal(int id,java.math.BigDecimal expensa){return new inmobiliaria.inmueble.dto.LocalDTO(id,expensa,Integer.parseInt(tfCapacidadCL.getText()),rbtnEstSL.isSelected(),Integer.parseInt(tfBanosL.getText()),rbtnCocinaSL.isSelected(),String.valueOf(cbCalefL.getSelectedItem()),superficieEdificada(tfEdificadoL.getText()),Integer.parseInt(tfAmbientesL.getText()),rbtnAireSL.isSelected(),taObsL.getText(),"");}
     private void limpiarLocal(){
         this.tfAmbientesL.setText("0");
         this.tfBanosL.setText("0");
@@ -3421,8 +3406,6 @@ public class ABMInmuebles extends javax.swing.JFrame {
         habilitarTipoCon(false);        
         editando = true;
         Datos.Procedimientos.llenarCBProvincia(this.cbProvincia);
-        this.cbProvincia.setSelectedIndex(5);
-        this.cbLocalidad.setSelectedIndex(1313);
         Datos.Procedimientos.llenarCBPersona(this.cbPropietario, "Cliente");
         Datos.Procedimientos.llenarCBSector(this.cbSector);
         this.panelEstado.setVisible(true);        
@@ -3478,8 +3461,6 @@ public class ABMInmuebles extends javax.swing.JFrame {
         tfDimension.setText("0");
         habilitarTipoCon(true);
         Datos.Procedimientos.llenarCBProvincia(this.cbProvincia);
-        this.cbProvincia.setSelectedIndex(5);
-        this.cbLocalidad.setSelectedIndex(1313);
         Datos.Procedimientos.llenarCBPersona(this.cbPropietario, "Cliente");
         Datos.Procedimientos.llenarCBSector(this.cbSector);        
         this.tfExpensas.setText("0");

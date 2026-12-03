@@ -5,13 +5,10 @@
  */
 package Datos;
 
-import ProcedimientosSQL.SqlMetodo;
-import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.io.StringWriter;
 import java.text.SimpleDateFormat;
 
 /**
@@ -19,6 +16,21 @@ import java.text.SimpleDateFormat;
  * @author Damian
  */
 public class Procedimientos {    
+    private static final inmobiliaria.inmueble.service.SectorService SECTOR_SERVICE =
+            new inmobiliaria.inmueble.service.SectorService(
+                    new inmobiliaria.inmueble.dao.jdbc.JdbcSectorDAO(),
+                    new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                            new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+    private static final inmobiliaria.geografia.service.GeografiaService GEOGRAFIA_SERVICE =
+            new inmobiliaria.geografia.service.GeografiaService(
+                    new inmobiliaria.geografia.dao.jdbc.JdbcGeografiaDAO(),
+                    new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                            new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
+    private static final inmobiliaria.persona.service.SelectorPersonaService SELECTOR_PERSONA_SERVICE =
+            new inmobiliaria.persona.service.SelectorPersonaService(
+                    new inmobiliaria.persona.dao.jdbc.JdbcSelectorPersonaDAO(),
+                    new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                            new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
         //Funciones de inicializacion
     public static int obtenerUltimo(String campo, String tabla){
         int ultimoId = -1;
@@ -118,29 +130,21 @@ public class Procedimientos {
         return palabra;
     }
     
-    public static void crearLogExep(){
-        try {
-            FileWriter fichero = new FileWriter(System.getProperty("user.dir") + "/logExep.txt");
-            PrintWriter pw = new PrintWriter(fichero);
-            fichero.close();
-            File miArchivo = new File (System.getProperty("user.dir") + "/logExep.txt");
-        } catch (Exception e) {
-            Datos.Procedimientos.escribirEnLog("Error en linea 123 en crearLogExep de 123: "+e.toString());
+    public static void escribirEnLog(String mensaje) {
+        if (Boolean.getBoolean("util.inmobiliaria.debug")) {
+            System.err.println(mensaje);
+        }
+        try (FileWriter fichero = new FileWriter(System.getProperty("user.dir") + "/logExep.txt", true)) {
+            fichero.write(mensaje + System.lineSeparator());
+        } catch (IOException ex) {
+            System.err.println("No se pudo escribir en logExep.txt: " + ex.getMessage());
         }
     }
-    
-    public static void escribirEnLog(String exc){
-        java.io.File log = new java.io.File(System.getProperty("user.dir") + "/logExep.txt");
-        if (log.exists()){
-            try {
-                FileWriter fichero = new FileWriter(log, true);
-                fichero.write(exc+"\n");
-                fichero.close();
-            } catch (IOException ex) {
-                Datos.Procedimientos.escribirEnLog("Error en linea 172 en main de la Anulados: "+ex.toString());
-            }
-        }else 
-            crearLogExep();
+
+    public static void escribirEnLog(String mensaje, Throwable error) {
+        StringWriter detalle = new StringWriter();
+        error.printStackTrace(new PrintWriter(detalle));
+        escribirEnLog(mensaje + System.lineSeparator() + detalle);
     }
     
     public static void llenarCBAlicuota(javax.swing.JComboBox cbA){
@@ -151,49 +155,42 @@ public class Procedimientos {
     
     public static void llenarCBSector(javax.swing.JComboBox cbCat){
         cbCat.removeAllItems();
-        String consulta = "SELECT id_sector,nombre_sector FROM inmobiliaria.sector;";
-        ResultSet rs = SqlMetodo.runQuery(consulta);
         try {
-            while (rs.next())
-                cbCat.addItem(new Objetos.Tripla(rs.getObject(1), null , rs.getObject(2)));
-        } catch (SQLException ex) {
+            for (inmobiliaria.inmueble.dto.SectorDTO sector : SECTOR_SERVICE.listar()) {
+                cbCat.addItem(new Objetos.Tripla(
+                        sector.getId(), null, sector.getNombre()));
+            }
+        } catch (inmobiliaria.inmueble.service.SectorException ex) {
             Datos.Procedimientos.escribirEnLog(ex.toString());
         }            
     }    
     
     public static void llenarCBPersona(javax.swing.JComboBox cbProv, String tipo){
         cbProv.removeAllItems();
-        String consulta = "SELECT id_persona,razonsocial_persona FROM inmobiliaria.persona WHERE tipo_persona='"+tipo+"' ORDER BY razonsocial_persona;";
-        ResultSet rs = SqlMetodo.runQuery(consulta);
         try {
-            while (rs.next())
-                cbProv.addItem(new Objetos.Tripla(rs.getObject(1), null , rs.getObject(2)));
-        } catch (SQLException ex) {
+            for(inmobiliaria.persona.dto.PersonaSeleccionDTO persona:
+                    SELECTOR_PERSONA_SERVICE.listarTodosDelTipo(tipo))
+                cbProv.addItem(new Objetos.Tripla(persona.getId(),null,persona.getNombre()));
+        } catch (inmobiliaria.persona.service.SelectorPersonaException ex) {
             Datos.Procedimientos.escribirEnLog(ex.toString());
         }            
     }    
     
     public static Objetos.Tripla obtenerLocDeId(int idLoc){
-        String consulta = "SELECT id_ciudad, nombre_ciudad FROM inmobiliaria.ciudad WHERE id_ciudad = "+idLoc+";";
-        ResultSet rs = SqlMetodo.runQuery(consulta);
         try {
-            if (rs.next())
-                return new Objetos.Tripla(rs.getInt(1),"",rs.getString(2));
-        } catch (SQLException ex) {
+            inmobiliaria.geografia.dto.GeografiaItemDTO item=GEOGRAFIA_SERVICE.buscarLocalidad(idLoc);
+            return item==null?null:new Objetos.Tripla(item.getId(),"",item.getNombre());
+        } catch (inmobiliaria.geografia.service.GeografiaException ex) {
             Datos.Procedimientos.escribirEnLog(ex.toString());
         }       
         return null;
     }
     
     public static Objetos.Tripla obtenerProvDeId(int idLoc){
-        String consulta = "SELECT id_provincia, nombre_provincia FROM "
-                + "inmobiliaria.ciudad INNER JOIN inmobiliaria.provincia ON id_provincia=id_provincia_ciudad "
-                + "WHERE id_ciudad = "+idLoc+";";
-        ResultSet rs = SqlMetodo.runQuery(consulta);
         try {
-            if (rs.next())
-                return new Objetos.Tripla(rs.getInt(1),"",rs.getString(2));
-        } catch (SQLException ex) {
+            inmobiliaria.geografia.dto.GeografiaItemDTO item=GEOGRAFIA_SERVICE.buscarProvinciaDeLocalidad(idLoc);
+            return item==null?null:new Objetos.Tripla(item.getId(),"",item.getNombre());
+        } catch (inmobiliaria.geografia.service.GeografiaException ex) {
             Datos.Procedimientos.escribirEnLog(ex.toString());
         }       
         return null;
@@ -201,53 +198,41 @@ public class Procedimientos {
     
     public static void llenarCBProvincia(javax.swing.JComboBox cbProvincia){
         cbProvincia.removeAllItems();
-        String consulta = "SELECT id_provincia,nombre_provincia FROM inmobiliaria.provincia;";
-        ResultSet rs = SqlMetodo.runQuery(consulta);
         try {
-            while (rs.next())
-                cbProvincia.addItem(new Objetos.Tripla(rs.getObject(1), null , rs.getObject(2)));
-        } catch (SQLException ex) {
+            for(inmobiliaria.geografia.dto.GeografiaItemDTO item:GEOGRAFIA_SERVICE.listarProvincias())
+                cbProvincia.addItem(new Objetos.Tripla(item.getId(),null,item.getNombre()));
+        } catch (inmobiliaria.geografia.service.GeografiaException ex) {
             Datos.Procedimientos.escribirEnLog(ex.toString());
         }            
     }    
     
     public static void llenarCBLocalidad(javax.swing.JComboBox cbLocalidad, int codigoProvincia){
         cbLocalidad.removeAllItems();
-        String consulta = "SELECT id_ciudad,nombre_ciudad FROM inmobiliaria.ciudad WHERE "
-                + "id_provincia_ciudad = "+codigoProvincia
-                + " ORDER BY nombre_ciudad;";
-        ResultSet rs = SqlMetodo.runQuery(consulta);
         try {
-            while (rs.next())
-                cbLocalidad.addItem(new Objetos.Tripla(rs.getObject(1), null, rs.getObject(2)));
-        } catch (SQLException ex) {
+            for(inmobiliaria.geografia.dto.GeografiaItemDTO item:GEOGRAFIA_SERVICE.listarLocalidades(codigoProvincia))
+                cbLocalidad.addItem(new Objetos.Tripla(item.getId(),null,item.getNombre()));
+        } catch (inmobiliaria.geografia.service.GeografiaException ex) {
             Datos.Procedimientos.escribirEnLog(ex.toString());
         }          
     }    
 
-    //Actualizar montos alquileres
-    /*
-    public static boolean actualizarAlquileres(){
-        boolean repetir = false;
-        String consulta = "SELECT id_contratoalquiler, reajuste_contratoalquiler, tiemporeajuste_contratoalquiler, montoactual_contratoalquiler, \n" +
-                " proximoajuste_contratoalquiler, montoactual_contratoalquiler * (1+(reajuste_contratoalquiler)/100) as nuevoMonto \n"+
-                " FROM inmobiliaria.contratoalquiler\n" +
-                " WHERE estado_contratoalquiler = 'Vigente' AND proximoajuste_contratoalquiler <= proximocobro_contratoalquiler;";
-        ResultSet rs = SqlMetodo.runQuery(consulta);
-        try {
-            while (rs.next()){
-                repetir = true;
-                float monto = rs.getFloat("montoactual_contratoalquiler") * (1+(rs.getFloat("reajuste_contratoalquiler")/100));
-                ProcedimientosSQL.SqlMetodo.runQuery("UPDATE inmobiliaria.contratoalquiler SET montoactual_contratoalquiler="+rs.getFloat("nuevoMonto")+", \n" +
-                                                         "proximoajuste_contratoalquiler=(proximoajuste_contratoalquiler::date + (tiemporeajuste_contratoalquiler || ' month')::interval)::date\n" +
-                                                         "WHERE id_contratoalquiler="+rs.getInt("id_contratoalquiler"));
-                
-            }
-        } catch (SQLException ex) {
-            repetir = false;
-            Datos.Procedimientos.escribirEnLog(ex.toString());
-        }  
-        return repetir;
+    public static void seleccionarRioCuarto(javax.swing.JComboBox<?> provincias,
+            javax.swing.JComboBox<?> localidades) {
+        if (seleccionarPorNombre(provincias, "Córdoba", "Cordoba")) {
+            seleccionarPorNombre(localidades, "Río Cuarto", "Rio Cuarto");
+        }
     }
-*/
+
+    private static boolean seleccionarPorNombre(javax.swing.JComboBox<?> combo, String nombre,
+            String nombreSinTilde) {
+        for (int i = 0; i < combo.getItemCount(); i++) {
+            String opcion = combo.getItemAt(i).toString().trim();
+            if (nombre.equalsIgnoreCase(opcion) || nombreSinTilde.equalsIgnoreCase(opcion)) {
+                combo.setSelectedIndex(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
 }

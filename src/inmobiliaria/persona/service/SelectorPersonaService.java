@@ -43,6 +43,21 @@ public final class SelectorPersonaService {
         }
     }
 
+    public List<PersonaSeleccionDTO> listarTodosDelTipo(String rawType)
+            throws SelectorPersonaException {
+        final String type=normalize(rawType);
+        if(type.length()==0||type.length()>30)
+            throw new SelectorPersonaException("El tipo de persona no es válido");
+        try {
+            return transactionManager.execute(new TransactionalWork<List<PersonaSeleccionDTO>>() {
+                @Override public List<PersonaSeleccionDTO> execute(Connection connection)
+                        throws SQLException { return dao.findByType(connection,type); }
+            });
+        } catch(SQLException ex) {
+            throw new SelectorPersonaException("No se pudieron consultar las personas.",ex);
+        }
+    }
+
     private String normalize(String value) {
         return value == null ? "" : value.trim();
     }

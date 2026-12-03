@@ -132,7 +132,7 @@ public final class ContratoAlquilerServiceTest {
         assertEquals(77, id, "id retornado");
         assertTrue(connection.committed, "debe confirmar");
         assertFalse(connection.rolledBack, "no debe revertir");
-        assertEquals(Arrays.asList("lock", "exists", "insert", "inmueble", "garante:3",
+        assertEquals(Arrays.asList("lock", "exists", "insert", "inmueble:1000.25", "garante:3",
                 "garante:4", "adicional:5", "importe"), dao.calls, "orden DAO");
     }
 
@@ -238,6 +238,9 @@ public final class ContratoAlquilerServiceTest {
         @Override public void deleteGarantes(Connection c, int id) { calls.add("deleteGarantes"); }
         @Override public void deleteInquilinosAdicionales(Connection c, int id) { calls.add("deleteAdicionales"); }
         @Override public int insert(Connection c, ContratoAlquilerGuardarDTO d) { calls.add("insert"); return 77; }
+        @Override public void updateInmuebleParaAlta(Connection c, ContratoAlquilerGuardarDTO d) {
+            calls.add("inmueble:" + d.getMontoInicial());
+        }
         @Override public void updateEstadoInmueble(Connection c, int id, String e) { calls.add("inmueble"); }
         @Override public void insertGarante(Connection c, int id, int person) { calls.add("garante:" + person); }
         @Override public void insertInquilinoAdicional(Connection c, int id, int person) { calls.add("adicional:" + person); }

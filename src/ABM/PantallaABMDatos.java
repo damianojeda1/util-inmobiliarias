@@ -5,9 +5,6 @@
  */
 package ABM;
 
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
@@ -16,6 +13,11 @@ import javax.swing.JOptionPane;
  * @author Damian
  */
 public class PantallaABMDatos extends javax.swing.JFrame {
+    private final inmobiliaria.usuario.service.PersonalUsuarioService personalService =
+            new inmobiliaria.usuario.service.PersonalUsuarioService(
+                    new inmobiliaria.usuario.dao.jdbc.JdbcPersonalUsuarioDAO(),
+                    new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(
+                            new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
     /**
      * Creates new form ABMGastos
      */
@@ -128,20 +130,13 @@ public class PantallaABMDatos extends javax.swing.JFrame {
     }//GEN-LAST:event_btnBancoMousePressed
 
     public boolean esTitular(){
-        boolean esTitular = false;
-        String query = "Select tipo_persona FROM inmobiliaria.persona WHERE \n"
-                + "id_persona = "+Datos.Macros.getID_PERSONA()+"";
-        ResultSet rs =SqlMetodo.runQuery(query);
         try {
-            while(rs.next()){
-                if (rs.getString("tipo_persona").equals("Titular") || rs.getString("tipo_persona").equals("Administrador") ){
-                    esTitular = true;
-                }
-            }
-        }catch(SQLException ex) {
+            Integer idPersona = Datos.Macros.getID_PERSONA();
+            return idPersona != null && personalService.puedeAdministrar(idPersona);
+        }catch(inmobiliaria.usuario.service.PersonalUsuarioException ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 406 metodo esTitular en la clase AbmPersonal.java: "+ex);
+            return false;
         }
-        return esTitular;
     };
     
     

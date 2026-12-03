@@ -1051,3 +1051,95 @@ Inicio sesión Tue Dec 01 15:23:29 ART 2026
 Fin sesión Tue Dec 01 15:24:03 ART 2026
 
 Inicio sesión Wed Dec 02 10:44:57 ART 2026
+Fin sesión Wed Dec 02 10:58:46 ART 2026
+
+Inicio sesión Wed Dec 02 11:45:51 ART 2026
+Fin sesión Wed Dec 02 12:39:53 ART 2026
+
+Inicio sesión Wed Dec 02 13:11:03 ART 2026
+Fin sesión Wed Dec 02 13:11:54 ART 2026
+
+Inicio sesión Wed Dec 02 13:13:06 ART 2026
+Fin sesión Wed Dec 02 13:15:15 ART 2026
+
+Inicio sesión Wed Dec 02 13:15:17 ART 2026
+Fin sesión Wed Dec 02 13:34:35 ART 2026
+
+Inicio sesión Wed Dec 02 13:34:37 ART 2026
+Inicio sesión Wed Dec 02 13:34:44 ART 2026
+Fin sesión Wed Dec 02 15:08:11 ART 2026
+
+Inicio sesión Wed Dec 02 15:16:47 ART 2026
+Fin sesión Wed Dec 02 15:24:32 ART 2026
+
+Inicio sesión Wed Dec 02 15:44:53 ART 2026
+Fin sesión Wed Dec 02 15:46:53 ART 2026
+
+Inicio sesión Wed Dec 02 15:46:57 ART 2026
+java.io.FileNotFoundException: C:\Users\Damian\Documents\Programacion\JAVA\util_inmobiliarias\src\Recursos\sai\sai30.PNG (El sistema no puede encontrar la ruta especificada)
+Fin sesión Wed Dec 02 15:47:56 ART 2026
+
+Inicio sesión Wed Dec 02 15:47:58 ART 2026
+java.lang.ClassCastException: class java.lang.String cannot be cast to class java.lang.Float (java.lang.String and java.lang.Float are in module java.base of loader 'bootstrap')
+Fin sesión Wed Dec 02 15:50:54 ART 2026
+
+Inicio sesión Wed Dec 02 15:50:57 ART 2026
+Fin sesión Wed Dec 02 15:51:59 ART 2026
+
+Inicio sesión Wed Dec 02 16:02:15 ART 2026
+Fin sesión Wed Dec 02 16:02:42 ART 2026
+
+Inicio sesión Wed Dec 02 16:05:08 ART 2026
+Error al modificar contrato de alquiler: inmobiliaria.contrato.service.ContratoAlquilerException: No se puede cambiar la fecha inicial: el contrato posee 2 importes historicos y 24 comprobantes
+Fin sesión Wed Dec 02 16:10:19 ART 2026
+
+Inicio sesión Wed Dec 02 16:27:07 ART 2026
+Fin sesión Wed Dec 02 16:30:06 ART 2026
+
+Inicio sesión Wed Dec 02 16:30:09 ART 2026
+Fin sesión Wed Dec 02 16:41:51 ART 2026
+
+Inicio sesión Wed Dec 02 17:03:29 ART 2026
+Fin sesión Wed Dec 02 17:03:47 ART 2026
+
+Inicio sesión Wed Dec 02 18:45:41 ART 2026
+Fin sesión Wed Dec 02 18:48:34 ART 2026
+
+Inicio sesión Wed Dec 02 23:43:48 ART 2026
+Inicio sesión Thu Dec 03 00:51:46 ART 2026
+Fin sesión Thu Dec 03 00:57:52 ART 2026
+
+Inicio sesión Thu Dec 03 00:57:54 ART 2026
+Fin sesión Thu Dec 03 00:59:01 ART 2026
+
+Inicio sesión Thu Dec 03 00:59:03 ART 2026
+Fin sesión Thu Dec 03 00:59:46 ART 2026
+
+Inicio sesión Thu Dec 03 00:59:48 ART 2026
+Fin sesión Thu Dec 03 01:00:06 ART 2026
+
+Inicio sesión Thu Dec 03 01:00:39 ART 2026
+Fin sesión Thu Dec 03 01:01:02 ART 2026
+
+Inicio sesión Thu Dec 03 08:48:25 ART 2026
+Fin sesión Thu Dec 03 08:51:22 ART 2026
+
+Inicio sesión Thu Dec 03 08:51:26 ART 2026
+Fin sesión Thu Dec 03 08:52:26 ART 2026
+
+Inicio sesión Thu Dec 03 09:06:31 ART 2026
+Fin sesión Thu Dec 03 10:01:58 ART 2026
+
+Inicio sesión Thu Dec 03 10:07:33 ART 2026
+Fin sesión Thu Dec 03 10:07:37 ART 2026
+
+Error en Conexion en linea 56: org.postgresql.util.PSQLException: FATAL: no existe la base de datos �inmobiliaria�
+Error en linea 79 en conexion en conexionThe authentication type 10 is not supported. Check that you have configured the pg_hba.conf file to include the client's IP address or subnet, and that it is using an authentication scheme supported by the driver.
+Error en linea 79 en conexion en conexionThe authentication type 10 is not supported. Check that you have configured the pg_hba.conf file to include the client's IP address or subnet, and that it is using an authentication scheme supported by the driver.
+Error en Conexion en linea 56: org.postgresql.util.PSQLException: FATAL: la autentificaci�n password fall� para el usuario �postgres�
+Error en Conexion en linea 56: org.postgresql.util.PSQLException: FATAL: no existe la base de datos �inmobiliaria�
+Error en linea 79 en conexion en conexionThe authentication type 10 is not supported. Check that you have configured the pg_hba.conf file to include the client's IP address or subnet, and that it is using an authentication scheme supported by the driver.
+Inicio sesión Thu Dec 03 13:17:51 ART 2026
+Fin sesión Thu Dec 03 13:18:08 ART 2026
+
+Inicio sesión Thu Dec 03 14:43:03 ART 2026

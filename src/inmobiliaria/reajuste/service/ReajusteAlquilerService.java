@@ -109,16 +109,50 @@ public final class ReajusteAlquilerService {
         return Collections.unmodifiableList(propuestas);
     }
 
-    private void validarEstado(EstadoReajusteDTO estado) throws SQLException {
-        if (estado.getMontoInicial() == null || estado.getMontoInicial().signum() <= 0
-                || estado.getPorcentaje() == null || estado.getPorcentaje().signum() < 0
-                || estado.getMesesReajuste() <= 0 || estado.getFechaInicio() == null
-                || estado.getFechaFin() == null || estado.getProximoCobro() == null) {
-            throw new SQLException("El contrato contiene datos invalidos para calcular reajustes");
+    private void validarEstado(EstadoReajusteDTO estado)
+            throws SQLException {
+
+        if (estado == null) {
+            throw new SQLException("No existe el estado del contrato");
         }
-        if (estado.tieneHistorial() && (estado.getUltimoImporte().signum() <= 0
-                || estado.getUltimaFecha() == null || estado.getProximoAjusteHistorico() == null)) {
-            throw new SQLException("El ultimo importe historico es invalido");
+
+        if (estado.getMontoInicial() == null
+                || estado.getMontoInicial().signum() <= 0
+                || estado.getPorcentaje() == null
+                || estado.getPorcentaje().signum() < 0
+                || estado.getMesesReajuste() <= 0
+                || estado.getFechaInicio() == null
+                || estado.getFechaFin() == null
+                || estado.getProximoCobro() == null) {
+
+            throw new SQLException(
+                    "El contrato contiene datos inválidos "
+                    + "para calcular reajustes");
+        }
+
+        if (estado.getFechaFin().isBefore(estado.getFechaInicio())) {
+
+            throw new SQLException(
+                    "La fecha de finalización es anterior al inicio");
+        }
+
+        if (estado.tieneHistorial()) {
+
+            if (estado.getUltimoImporte() == null
+                    || estado.getUltimoImporte().signum() <= 0
+                    || estado.getUltimaFecha() == null
+                    || estado.getProximoAjusteHistorico() == null) {
+
+                throw new SQLException(
+                        "El último importe histórico es inválido");
+            }
+
+            if (!estado.getProximoAjusteHistorico()
+                    .isAfter(estado.getUltimaFecha())) {
+
+                throw new SQLException(
+                        "La próxima fecha de reajuste es inválida");
+            }
         }
     }
 

@@ -1,0 +1,14 @@
+package Facturacion;
+
+import Objetos.Comprobante;import Objetos.Tripla;import inmobiliaria.facturacion.dto.*;import java.math.BigDecimal;import java.time.*;import java.time.format.*;import java.util.*;
+final class LegacyComprobanteMapper{
+ ReciboAlquilerDTO reciboAlquiler(Comprobante c,int vendedor){return new ReciboAlquilerDTO(c.getNumeroComprobante(),date(c.getFechaComprobante()),money(c.getTotalComprobante()),id(c),vendedor,text(c.getObservacion()),items(c),payments(c),services(c));}
+ ReciboGeneralDTO reciboGeneral(Comprobante c,int vendedor){return new ReciboGeneralDTO(c.getNumeroComprobante(),date(c.getFechaComprobante()),money(c.getTotalComprobante()),id(c),vendedor,text(c.getObservacion()),payments(c));}
+ LiquidacionDTO liquidacion(Comprobante c,int vendedor,int origen){return new LiquidacionDTO(c.getNumeroComprobante(),date(c.getFechaComprobante()),money(c.getTotalComprobante()),id(c),vendedor,origen,text(c.getObservacion()),items(c),payments(c));}
+ private int id(Comprobante c){return c.getClienteComprobante()==null?0:c.getClienteComprobante().intValue();}private String text(String s){return s==null?"":s;}
+ private List<ItemComprobanteDTO> items(Comprobante c){List<ItemComprobanteDTO> out=new ArrayList<ItemComprobanteDTO>();if(c.getItemComprobante()!=null)for(Tripla t:c.getItemComprobante())out.add(new ItemComprobanteDTO(string(t.getSegundo()),date(t.getPrimero()),decimal(t.getTercero())));return out;}
+ private List<PagoComprobanteDTO> payments(Comprobante c){List<PagoComprobanteDTO> out=new ArrayList<PagoComprobanteDTO>();if(c.getPagoComprobante()!=null)for(Tripla t:c.getPagoComprobante())out.add(new PagoComprobanteDTO(string(t.getPrimero()),decimal(t.getSegundo())));return out;}
+ private List<ServicioComprobanteDTO> services(Comprobante c){List<ServicioComprobanteDTO> out=new ArrayList<ServicioComprobanteDTO>();if(c.getServicios()!=null)for(Tripla t:c.getServicios())out.add(new ServicioComprobanteDTO(integer(t.getSegundo()),integer(t.getPrimero())));return out;}
+ private BigDecimal money(float v){return new BigDecimal(Float.toString(v));}private BigDecimal decimal(Object v){if(v instanceof BigDecimal)return(BigDecimal)v;return new BigDecimal(string(v).replace(',','.'));}private int integer(Object v){if(v instanceof Number)return((Number)v).intValue();return Integer.parseInt(string(v));}private String string(Object v){return v==null?"":v.toString().trim();}
+ private LocalDate date(Object v){if(v instanceof LocalDate)return(LocalDate)v;if(v instanceof java.sql.Date)return((java.sql.Date)v).toLocalDate();if(v instanceof Date)return((Date)v).toInstant().atZone(ZoneId.systemDefault()).toLocalDate();String s=string(v);try{return LocalDate.parse(s,DateTimeFormatter.ofPattern("dd/MM/yyyy"));}catch(DateTimeParseException e){return LocalDate.parse(s);}}
+}

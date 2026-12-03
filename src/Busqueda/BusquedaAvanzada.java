@@ -15,10 +15,8 @@ import javax.swing.JOptionPane;
  */
 public class BusquedaAvanzada extends javax.swing.JDialog {
     private final inmobiliaria.inmueble.service.SectorService sectorService = new inmobiliaria.inmueble.service.SectorService(new inmobiliaria.inmueble.dao.jdbc.JdbcSectorDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
-    String condicion;
-    String condicionFiltro = "";
-    String tablasInmueble = "inmobiliaria.inmueble";
     public boolean busquedaRealizada;
+    private inmobiliaria.inmueble.dto.BusquedaInmuebleCriteriosDTO criterios;
     /**
      * Creates new form BuscarCasa
      */
@@ -28,7 +26,6 @@ public class BusquedaAvanzada extends javax.swing.JDialog {
         setIconImage(new ImageIcon(getClass().getResource("/Recursos/Imagenes/Iconos/DG.png")).getImage());
         this.llenarCBGenerales();
         this.llenarCBCampo();
-        condicion = "";
         busquedaRealizada = false;
         //cerrar ventana con esc
         getRootPane().getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).put(
@@ -941,7 +938,7 @@ public class BusquedaAvanzada extends javax.swing.JDialog {
 
     private void btnBuscarMouseReleased(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_btnBuscarMouseReleased
         // TODO add your handling code here:
-        armarCondicion();
+        criterios=crearCriterios();
         this.busquedaRealizada = true;
         this.dispose();        
     }//GEN-LAST:event_btnBuscarMouseReleased
@@ -952,10 +949,6 @@ public class BusquedaAvanzada extends javax.swing.JDialog {
 
     private void tabbInmuebleStateChanged(javax.swing.event.ChangeEvent evt) {//GEN-FIRST:event_tabbInmuebleStateChanged
         // TODO add your handling code here:
-        // ojo con esto puede no andar
-//        this.condicionFiltro = "";
-//        this.tablasInmueble = " inmobiliaria.inmueble 
-        
     }//GEN-LAST:event_tabbInmuebleStateChanged
 
     private void tfPrecioActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_tfPrecioActionPerformed
@@ -966,177 +959,40 @@ public class BusquedaAvanzada extends javax.swing.JDialog {
         // TODO add your handling code here:
     }//GEN-LAST:event_rbtnIgualPActionPerformed
     
-    private  void armarCondicion(){            
-        
-        condicion += ((Objetos.Tripla) this.cbLuz.getSelectedItem()).getPrimero();
-        condicion += ((Objetos.Tripla) this.cbAgua.getSelectedItem()).getPrimero();
-        condicion += ((Objetos.Tripla) this.cbTelefonia.getSelectedItem()).getPrimero();
-        condicion += ((Objetos.Tripla) this.cbPavimento.getSelectedItem()).getPrimero();
-        condicion += ((Objetos.Tripla) this.cbCloaca.getSelectedItem()).getPrimero();
-        condicion += ((Objetos.Tripla) this.cbGas.getSelectedItem()).getPrimero();
-        
-        if (this.cbSector.getSelectedIndex() > 0)
-                condicion += " AND id_sector_inmueble="+((Objetos.Tripla) this.cbSector.getSelectedItem()).getPrimero()+" ";
-        
-        if (((Objetos.Tripla) this.cbEstado.getSelectedItem()).getTercero().equals("Alquiler")){
-            if (this.rbtnIgualP.isSelected())
-                condicion += " AND valoralquiler_inmueble = "+this.tfPrecio.getText()+" ";
-            if (this.rbtnMenorP.isSelected())
-                condicion += " AND  valoralquiler_inmueble <= "+this.tfPrecio.getText()+" ";
-            if (this.rbtnMayorP.isSelected())
-                condicion += " AND  valoralquiler_inmueble >= "+this.tfPrecio.getText()+" ";
-        } else if (((Objetos.Tripla) this.cbEstado.getSelectedItem()).getTercero().equals("Venta")){
-            if (this.rbtnIgualP.isSelected())
-                condicion += " AND valorventa_inmueble = "+this.tfPrecio.getText()+" ";
-            if (this.rbtnMenorP.isSelected())
-                condicion += " AND  valorventa_inmueble <= "+this.tfPrecio.getText()+" ";
-            if (this.rbtnMayorP.isSelected())
-                condicion += " AND  valorventa_inmueble >= "+this.tfPrecio.getText()+" ";
-        }
-                        
-        if (tabbInmueble.getSelectedIndex() == 0){
-            this.tablasInmueble = " inmobiliaria.inmueble INNER JOIN inmobiliaria.campo ON id_inmueble = id_inmueble_campo ";
-            condicion += ((Objetos.Tripla) this.cbTipoCampo.getSelectedItem()).getPrimero();
-            if ((Integer)this.spGalponCamp.getValue()>0)
-                condicion += " AND galpon_campo="+this.spGalponCamp.getValue()+" ";
-            if ((Integer)this.spSiloCamp.getValue()>0)
-                condicion += " AND silo_campo="+this.spSiloCamp.getValue()+" ";
-            if ((Integer)this.spCorralCamp.getValue()>0)
-                condicion += " AND corral_campo="+this.spCorralCamp.getValue()+" ";
-            if ((Integer)this.spBreteCamp.getValue()>0)
-                condicion += " AND brete_campo="+this.spBreteCamp.getValue()+" ";         
-            if (this.chkAlambradoCamp.isSelected()){
-                condicion += " AND alambrado_campo ";  
-            }
-        }
-        
-        if (tabbInmueble.getSelectedIndex() == 1){
-            this.tablasInmueble = " inmobiliaria.inmueble INNER JOIN inmobiliaria.casa ON id_inmueble = id_inmueble_casa ";
-            if ((Integer)this.spAmbientesCasa.getValue()>0)
-                condicion += " AND ambientes_casa="+this.spAmbientesCasa.getValue()+" ";
-            if ((Integer)this.spDormitoriosCasa.getValue()>0)
-                condicion += " AND dormitorios_casa="+this.spDormitoriosCasa.getValue()+" ";
-            if ((Integer)this.spBanosCasa.getValue()>0)
-                condicion += " AND banos_casa="+this.spBanosCasa.getValue()+" ";
-            if ((Integer)this.spGarajeCasa.getValue()>0)
-                condicion += " AND garaje_casa="+this.spGarajeCasa.getValue()+" ";
-            if ((Integer)this.spPisosCasa.getValue()>0)
-                condicion += " AND nropisos_casa="+this.spPisosCasa.getValue()+" ";        
-            if (this.chkPiletaCasa.isSelected()){
-                condicion += " AND pileta_casa ";
-            }
-            if (this.chkAsadorCasa.isSelected()){
-                condicion += " AND asador_casa ";
-            }
-            if (this.chkPatioCasa.isSelected()){
-                condicion += " AND patio_casa ";
-            }
-            if (this.chkQuinchoCasa.isSelected()){
-                condicion += " AND quincho_casa ";
-            }    
-        }
-        
-        if (tabbInmueble.getSelectedIndex() == 2){
-            this.tablasInmueble = " inmobiliaria.inmueble INNER JOIN inmobiliaria.cochera ON id_inmueble = id_inmueble_cochera ";            
-            if ((Integer)this.spOficinasCoch.getValue()>0)
-                condicion += " AND oficina_cochera="+this.spOficinasCoch.getValue()+" ";
-            if ((Integer)this.spBanosCoch.getValue()>0)
-                condicion += " AND bano_cochera="+this.spBanosCoch.getValue()+" ";          
-            }
-
-        if (tabbInmueble.getSelectedIndex() == 3){
-            this.tablasInmueble = " inmobiliaria.inmueble INNER JOIN inmobiliaria.departamento ON id_inmueble = id_inmueble_departamento ";            
-            if ((Integer)this.spAmbientesDept.getValue()>0)
-                condicion += " AND ambiente_departamento="+this.spAmbientesDept.getValue()+" ";
-            if ((Integer)this.spDormitoriosDept.getValue()>0)
-                condicion += " AND dormitorio_departamento="+this.spDormitoriosDept.getValue()+" ";
-            if ((Integer)this.spBanosDept.getValue()>0)
-                condicion += " AND banos_departamento="+this.spBanosDept.getValue()+" ";
-
-            if (this.chkBalconDept.isSelected()){
-                condicion += " AND balcon_departamento "; 
-            }
-
-            if (this.chkAsadorDept.isSelected()){
-                condicion += " AND asador_departamento ";
-            }
-
-            if (this.chkCocheraDept.isSelected()){
-                condicion += " AND cochera_departamento ";
-            }
-
-            if (this.rbtnIgual.isSelected())
-                condicion += " AND  piso_departamento="+this.spPisoDept.getValue()+" ";
-            if (this.rbtnMenor.isSelected())
-                condicion += " AND  piso_departamento<="+this.spPisoDept.getValue()+" ";
-            if (this.rbtnMayor.isSelected())
-                condicion += " AND  piso_departamento>="+this.spPisoDept.getValue()+" ";
-        }
-        
-        if (tabbInmueble.getSelectedIndex() == 4){
-            this.tablasInmueble = " inmobiliaria.inmueble INNER JOIN inmobiliaria.galpon ON id_inmueble = id_inmueble_galpon ";
-            if ((Integer)this.spOficinasGalp.getValue()>0)
-                condicion += " AND oficina_galpon="+this.spOficinasGalp.getValue()+" ";
-            if ((Integer)this.spBanosGalp.getValue()>0)
-                condicion += " AND bano_galpon="+this.spBanosGalp.getValue()+" ";   
-        }
-        
-        if (tabbInmueble.getSelectedIndex() == 5){
-            this.tablasInmueble = " inmobiliaria.inmueble INNER JOIN inmobiliaria.local ON id_inmueble = id_inmueble_local ";            
-            if ((Integer)this.spAmbientesLocal.getValue()>0)
-                condicion += " AND ambiente_local="+this.spAmbientesLocal.getValue()+" ";
-            if ((Integer)this.spBanosLocal.getValue()>0)
-                condicion += " AND bano_local="+this.spBanosLocal.getValue()+" ";
-            if ((Integer)this.spCocheraLocal.getValue()>0)
-                condicion += " AND cochera_local="+this.spCocheraLocal.getValue()+" ";
-
-            if (this.chkEstaLocal.isSelected()){
-                condicion += " AND estacionamiento_local ";
-            }
-            if (this.chkCocinaLocal.isSelected()){
-                condicion += " AND cocina_local ";
-            }     
-            if (this.chkAireLocal.isSelected()){
-                condicion += " AND aire_local ";
-            }
-        }
-
-    }
-    
     private void llenarCBGenerales(){
         cbLuz.removeAllItems();
-        cbLuz.addItem(new Tripla ("", null, "Indiferente"));           
-        cbLuz.addItem(new Tripla (" AND luz_inmueble ", null, "Si"));   
-        cbLuz.addItem(new Tripla (" AND NOT luz_inmueble ", null, "No"));   
+        cbLuz.addItem(new Tripla (null, null, "Indiferente"));
+        cbLuz.addItem(new Tripla (Boolean.TRUE, null, "Si"));
+        cbLuz.addItem(new Tripla (Boolean.FALSE, null, "No"));
         
         cbAgua.removeAllItems();
-        cbAgua.addItem(new Tripla ("", null, "Indiferente"));           
-        cbAgua.addItem(new Tripla (" AND agua_inmueble ", null, "Si"));   
-        cbAgua.addItem(new Tripla (" AND NOT agua_inmueble ", null, "No")); 
+        cbAgua.addItem(new Tripla (null, null, "Indiferente"));
+        cbAgua.addItem(new Tripla (Boolean.TRUE, null, "Si"));
+        cbAgua.addItem(new Tripla (Boolean.FALSE, null, "No"));
         
         cbTelefonia.removeAllItems();
-        cbTelefonia.addItem(new Tripla ("", null, "Indiferente"));           
-        cbTelefonia.addItem(new Tripla (" AND telefono_inmueble ", null, "Si"));   
-        cbTelefonia.addItem(new Tripla (" AND NOT telefono_inmueble ", null, "No")); 
+        cbTelefonia.addItem(new Tripla (null, null, "Indiferente"));
+        cbTelefonia.addItem(new Tripla (Boolean.TRUE, null, "Si"));
+        cbTelefonia.addItem(new Tripla (Boolean.FALSE, null, "No"));
         
         cbPavimento.removeAllItems();
-        cbPavimento.addItem(new Tripla ("", null, "Indiferente"));           
-        cbPavimento.addItem(new Tripla (" AND pavimento_inmueble ", null, "Si"));   
-        cbPavimento.addItem(new Tripla (" AND NOT pavimento_inmueble ", null, "No")); 
+        cbPavimento.addItem(new Tripla (null, null, "Indiferente"));
+        cbPavimento.addItem(new Tripla (Boolean.TRUE, null, "Si"));
+        cbPavimento.addItem(new Tripla (Boolean.FALSE, null, "No"));
 
         cbCloaca.removeAllItems();
-        cbCloaca.addItem(new Tripla ("", null, "Indiferente"));           
-        cbCloaca.addItem(new Tripla (" AND cloaca_inmueble ", null, "Si"));   
-        cbCloaca.addItem(new Tripla (" AND NOT cloaca_inmueble ", null, "No")); 
+        cbCloaca.addItem(new Tripla (null, null, "Indiferente"));
+        cbCloaca.addItem(new Tripla (Boolean.TRUE, null, "Si"));
+        cbCloaca.addItem(new Tripla (Boolean.FALSE, null, "No"));
         
         cbGas.removeAllItems();
-        cbGas.addItem(new Tripla ("", null, "Indiferente"));           
-        cbGas.addItem(new Tripla (" AND gas_inmueble ", null, "Si"));   
-        cbGas.addItem(new Tripla (" AND NOT gas_inmueble ", null, "No")); 
+        cbGas.addItem(new Tripla (null, null, "Indiferente"));
+        cbGas.addItem(new Tripla (Boolean.TRUE, null, "Si"));
+        cbGas.addItem(new Tripla (Boolean.FALSE, null, "No"));
         
         cbEstado.removeAllItems();
-        cbEstado.addItem(new Tripla (" AND estado_inmueble = Alquiler ", null, "Alquiler"));           
-        cbEstado.addItem(new Tripla (" AND estado_inmueble = Venta ", null, "Venta"));                      
+        cbEstado.addItem(new Tripla (1, null, "Alquiler"));
+        cbEstado.addItem(new Tripla (2, null, "Venta"));
          
     
         
@@ -1152,19 +1008,16 @@ public class BusquedaAvanzada extends javax.swing.JDialog {
     
     private void llenarCBCampo(){
         cbTipoCampo.removeAllItems();
-        cbTipoCampo.addItem(new Tripla ("", null, "Indiferente"));           
-        cbTipoCampo.addItem(new Tripla (" AND tipo_campo = 'Agrícola' ", null, "Agrícola"));           
-        cbTipoCampo.addItem(new Tripla (" AND tipo_campo = 'Ganadero' ", null, "Ganadero"));   
-        cbTipoCampo.addItem(new Tripla (" AND tipo_campo = 'Agrícola-Ganadero' ", null, "Agrícola-Ganadero")); 
+        cbTipoCampo.addItem(new Tripla (null, null, "Indiferente"));
+        cbTipoCampo.addItem(new Tripla (1, null, "Agrícola"));
+        cbTipoCampo.addItem(new Tripla (2, null, "Ganadero"));
+        cbTipoCampo.addItem(new Tripla (3, null, "Agrícola-Ganadero"));
     }
     
-    public String obtenerCondicion(){
-        return condicion;
-    }
-    
-    public String obtenerInner(){
-        return tablasInmueble;
-    }
+    public inmobiliaria.inmueble.dto.BusquedaInmuebleCriteriosDTO obtenerCriterios(){return criterios;}
+    private inmobiliaria.inmueble.dto.BusquedaInmuebleCriteriosDTO crearCriterios(){inmobiliaria.inmueble.dto.BusquedaInmuebleCriteriosDTO f=new inmobiliaria.inmueble.dto.BusquedaInmuebleCriteriosDTO();f.luz=tri(cbLuz);f.agua=tri(cbAgua);f.telefono=tri(cbTelefonia);f.pavimento=tri(cbPavimento);f.cloaca=tri(cbCloaca);f.gas=tri(cbGas);if(cbSector.getSelectedIndex()>0)f.sector=(Integer)((Tripla)cbSector.getSelectedItem()).getPrimero();String destino=((Tripla)cbEstado.getSelectedItem()).getTercero().toString();f.precioModo="Venta".equals(destino)?2:1;String p=tfPrecio.getText().trim();if(!p.isEmpty())f.precio=new java.math.BigDecimal(p);f.operadorPrecio=rbtnMenorP.isSelected()?"<=":rbtnMayorP.isSelected()?">=":"=";int t=tabbInmueble.getSelectedIndex();String[] tipos={"campo","casa","cochera","departamento","galpon","local"};f.tipoDetalle=tipos[t];if(t==0){if(cbTipoCampo.getSelectedIndex()>0)f.tipoCampo=((Tripla)cbTipoCampo.getSelectedItem()).getTercero().toString();f.galpones=pos(spGalponCamp);f.silos=pos(spSiloCamp);f.corrales=pos(spCorralCamp);f.bretes=pos(spBreteCamp);f.alambrado=chkAlambradoCamp.isSelected();}if(t==1){f.ambientes=pos(spAmbientesCasa);f.dormitorios=pos(spDormitoriosCasa);f.banos=pos(spBanosCasa);f.garajes=pos(spGarajeCasa);f.pisos=pos(spPisosCasa);f.pileta=chkPiletaCasa.isSelected();f.asador=chkAsadorCasa.isSelected();f.patio=chkPatioCasa.isSelected();f.quincho=chkQuinchoCasa.isSelected();}if(t==2){f.oficinas=pos(spOficinasCoch);f.banos=pos(spBanosCoch);}if(t==3){f.ambientes=pos(spAmbientesDept);f.dormitorios=pos(spDormitoriosDept);f.banos=pos(spBanosDept);f.balcon=chkBalconDept.isSelected();f.asador=chkAsadorDept.isSelected();f.cochera=chkCocheraDept.isSelected();f.piso=(Integer)spPisoDept.getValue();f.operadorPiso=rbtnMenor.isSelected()?"<=":rbtnMayor.isSelected()?">=":"=";}if(t==4){f.oficinas=pos(spOficinasGalp);f.banos=pos(spBanosGalp);}if(t==5){f.ambientes=pos(spAmbientesLocal);f.banos=pos(spBanosLocal);f.cocheras=pos(spCocheraLocal);f.estacionamiento=chkEstaLocal.isSelected();f.cocina=chkCocinaLocal.isSelected();f.aire=chkAireLocal.isSelected();}return f;}
+    private Boolean tri(javax.swing.JComboBox cb){return cb.getSelectedIndex()==0?null:cb.getSelectedIndex()==1?Boolean.TRUE:Boolean.FALSE;}
+    private Integer pos(javax.swing.JSpinner s){int v=(Integer)s.getValue();return v>0?v:null;}
     /**
      * @param args the command line arguments
      */

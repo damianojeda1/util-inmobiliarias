@@ -54,19 +54,20 @@
       <Layout>
         <DimensionLayout dim="0">
           <Group type="103" groupAlignment="0" attributes="0">
-              <Group type="102" alignment="0" attributes="0">
+              <Group type="102" attributes="0">
                   <EmptySpace max="-2" attributes="0"/>
                   <Group type="103" groupAlignment="0" attributes="0">
-                      <Component id="jScrollPane2" max="32767" attributes="0"/>
                       <Group type="102" alignment="0" attributes="0">
-                          <Component id="btnAnular" min="-2" pref="154" max="-2" attributes="0"/>
-                          <EmptySpace type="unrelated" max="-2" attributes="0"/>
-                          <Component id="btnAnular1" min="-2" pref="195" max="-2" attributes="0"/>
-                          <EmptySpace max="32767" attributes="0"/>
-                          <Component id="btnRefrescar" min="-2" pref="96" max="-2" attributes="0"/>
+                          <Component id="btnImprimirComprobante" min="-2" max="-2" attributes="0"/>
                           <EmptySpace max="-2" attributes="0"/>
-                          <Component id="btnImprimirFactura" min="-2" pref="154" max="-2" attributes="0"/>
+                          <Component id="btnCompartirWhatsApp" min="-2" max="-2" attributes="0"/>
+                          <EmptySpace max="-2" attributes="0"/>
+                          <Component id="btnAnularComp" min="-2" max="-2" attributes="0"/>
+                          <EmptySpace max="-2" attributes="0"/>
+                          <Component id="btnVerAnulados" min="-2" max="-2" attributes="0"/>
+                          <EmptySpace min="0" pref="0" max="32767" attributes="0"/>
                       </Group>
+                      <Component id="jScrollPane2" max="32767" attributes="0"/>
                       <Group type="102" attributes="0">
                           <Component id="jLabel7" min="-2" max="-2" attributes="0"/>
                           <EmptySpace type="unrelated" max="-2" attributes="0"/>
@@ -75,7 +76,7 @@
                           <Component id="jLabel1" min="-2" max="-2" attributes="0"/>
                           <EmptySpace type="unrelated" max="-2" attributes="0"/>
                           <Component id="fechaHasta" min="-2" pref="110" max="-2" attributes="0"/>
-                          <EmptySpace pref="173" max="32767" attributes="0"/>
+                          <EmptySpace pref="153" max="32767" attributes="0"/>
                           <Component id="jLabel2" min="-2" max="-2" attributes="0"/>
                           <EmptySpace max="-2" attributes="0"/>
                           <Component id="tfBuscar" min="-2" pref="237" max="-2" attributes="0"/>
@@ -98,60 +99,20 @@
                       <Component id="jLabel2" alignment="3" min="-2" max="-2" attributes="0"/>
                   </Group>
                   <EmptySpace min="-2" max="-2" attributes="0"/>
-                  <Component id="jScrollPane2" pref="510" max="32767" attributes="0"/>
-                  <Group type="103" groupAlignment="0" attributes="0">
-                      <Group type="102" attributes="0">
-                          <EmptySpace min="-2" pref="7" max="-2" attributes="0"/>
-                          <Group type="103" groupAlignment="3" attributes="0">
-                              <Component id="btnImprimirFactura" alignment="3" min="-2" max="-2" attributes="0"/>
-                              <Component id="btnAnular" alignment="3" min="-2" pref="34" max="-2" attributes="0"/>
-                              <Component id="btnAnular1" alignment="3" min="-2" max="-2" attributes="0"/>
-                          </Group>
-                      </Group>
-                      <Group type="102" alignment="0" attributes="0">
-                          <EmptySpace max="-2" attributes="0"/>
-                          <Component id="btnRefrescar" min="-2" max="-2" attributes="0"/>
-                      </Group>
-                  </Group>
+                  <Component id="jScrollPane2" pref="559" max="32767" attributes="0"/>
                   <EmptySpace max="-2" attributes="0"/>
+                  <Group type="103" groupAlignment="3" attributes="0">
+                      <Component id="btnImprimirComprobante" alignment="3" min="-2" max="-2" attributes="0"/>
+                      <Component id="btnCompartirWhatsApp" alignment="3" min="-2" max="-2" attributes="0"/>
+                      <Component id="btnAnularComp" alignment="3" min="-2" max="-2" attributes="0"/>
+                      <Component id="btnVerAnulados" alignment="3" min="-2" max="-2" attributes="0"/>
+                  </Group>
+                  <EmptySpace min="-2" pref="10" max="-2" attributes="0"/>
               </Group>
           </Group>
         </DimensionLayout>
       </Layout>
       <SubComponents>
-        <Component class="org.edisoncor.gui.button.ButtonAction" name="btnImprimirFactura">
-          <Properties>
-            <Property name="text" type="java.lang.String" value="Imprimir Comprobante"/>
-            <Property name="font" type="java.awt.Font" editor="org.netbeans.beaninfo.editors.FontEditor">
-              <Font name="Arial" size="12" style="1"/>
-            </Property>
-          </Properties>
-          <Events>
-            <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnImprimirReportePressed"/>
-          </Events>
-        </Component>
-        <Component class="org.edisoncor.gui.button.ButtonAction" name="btnAnular">
-          <Properties>
-            <Property name="text" type="java.lang.String" value="Anular Comprobante"/>
-            <Property name="font" type="java.awt.Font" editor="org.netbeans.beaninfo.editors.FontEditor">
-              <Font name="Arial" size="12" style="1"/>
-            </Property>
-          </Properties>
-          <Events>
-            <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnAnularMousePressed"/>
-          </Events>
-        </Component>
-        <Component class="org.edisoncor.gui.button.ButtonAction" name="btnAnular1">
-          <Properties>
-            <Property name="text" type="java.lang.String" value="Ver Comprobantes Anulados"/>
-            <Property name="font" type="java.awt.Font" editor="org.netbeans.beaninfo.editors.FontEditor">
-              <Font name="Arial" size="12" style="1"/>
-            </Property>
-          </Properties>
-          <Events>
-            <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnAnular1MousePressed"/>
-          </Events>
-        </Component>
         <Component class="javax.swing.JLabel" name="jLabel7">
           <Properties>
             <Property name="font" type="java.awt.Font" editor="org.netbeans.beaninfo.editors.FontEditor">
@@ -248,15 +209,36 @@
             <Property name="text" type="java.lang.String" value="Buscar:"/>
           </Properties>
         </Component>
-        <Component class="org.edisoncor.gui.button.ButtonAction" name="btnRefrescar">
+        <Component class="javax.swing.JButton" name="btnAnularComp">
           <Properties>
-            <Property name="text" type="java.lang.String" value="Refrescar"/>
-            <Property name="font" type="java.awt.Font" editor="org.netbeans.beaninfo.editors.FontEditor">
-              <Font name="Arial" size="12" style="1"/>
-            </Property>
+            <Property name="text" type="java.lang.String" value="Anular comprobante"/>
           </Properties>
           <Events>
-            <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnRefrescarMousePressed"/>
+            <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnAnularMousePressed"/>
+          </Events>
+        </Component>
+        <Component class="javax.swing.JButton" name="btnVerAnulados">
+          <Properties>
+            <Property name="text" type="java.lang.String" value="Ver comprobantes anulados"/>
+          </Properties>
+          <Events>
+            <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnAnular1MousePressed"/>
+          </Events>
+        </Component>
+        <Component class="javax.swing.JButton" name="btnImprimirComprobante">
+          <Properties>
+            <Property name="text" type="java.lang.String" value="Imprimir comprobante"/>
+          </Properties>
+          <Events>
+            <EventHandler event="mousePressed" listener="java.awt.event.MouseListener" parameters="java.awt.event.MouseEvent" handler="btnImprimirReportePressed"/>
+          </Events>
+        </Component>
+        <Component class="javax.swing.JButton" name="btnCompartirWhatsApp">
+          <Properties>
+            <Property name="text" type="java.lang.String" value="Compartir por WhatsApp"/>
+          </Properties>
+          <Events>
+            <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="btnCompartirWhatsAppActionPerformed"/>
           </Events>
         </Component>
       </SubComponents>

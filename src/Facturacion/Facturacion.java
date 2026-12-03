@@ -8,12 +8,9 @@ import static Datos.Procedimientos.isNumber;
 import Facturacion.Impresion.ImpresionComprobante;
 import Objetos.Comprobante;
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
 import java.awt.Cursor;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
@@ -45,18 +42,31 @@ import java.awt.Insets;
 import inmobiliaria.facturacion.dao.JdbcReciboAlquilerDAO;
 import inmobiliaria.facturacion.dao.JdbcLiquidacionDAO;
 import inmobiliaria.facturacion.dao.JdbcReciboGeneralDAO;
+import inmobiliaria.facturacion.dao.jdbc.JdbcNumeracionComprobantesDAO;
+import inmobiliaria.facturacion.dao.jdbc.JdbcPreparacionReciboAlquilerDAO;
+import inmobiliaria.facturacion.dao.jdbc.JdbcPreparacionLiquidacionDAO;
+import inmobiliaria.facturacion.dao.jdbc.JdbcClienteReciboDAO;
 import inmobiliaria.facturacion.dto.ItemComprobanteDTO;
 import inmobiliaria.facturacion.dto.LiquidacionDTO;
+import inmobiliaria.facturacion.dto.NumeracionComprobantesDTO;
+import inmobiliaria.facturacion.dto.PreparacionReciboAlquilerDTO;
+import inmobiliaria.facturacion.dto.PreparacionLiquidacionDTO;
+import inmobiliaria.facturacion.dto.ClienteReciboDTO;
 import inmobiliaria.facturacion.dto.PagoComprobanteDTO;
 import inmobiliaria.facturacion.dto.ReciboAlquilerDTO;
 import inmobiliaria.facturacion.dto.ReciboGeneralDTO;
 import inmobiliaria.facturacion.dto.ServicioComprobanteDTO;
 import inmobiliaria.facturacion.service.FacturacionException;
 import inmobiliaria.facturacion.service.LiquidacionService;
+import inmobiliaria.facturacion.service.NumeracionComprobantesService;
+import inmobiliaria.facturacion.service.PreparacionReciboAlquilerService;
+import inmobiliaria.facturacion.service.PreparacionLiquidacionService;
+import inmobiliaria.facturacion.service.ClienteReciboService;
 import inmobiliaria.facturacion.service.ReciboAlquilerService;
 import inmobiliaria.facturacion.service.ReciboGeneralService;
 import inmobiliaria.infraestructura.jdbc.JdbcTransactionManager;
 import inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider;
+import ABM.ABMContratoA.ResultadoReajuste;
 
 public class Facturacion extends javax.swing.JFrame {
     private LinkedList<Tripla> item = new LinkedList();
@@ -80,6 +90,20 @@ public class Facturacion extends javax.swing.JFrame {
             new JdbcTransactionManager(new LegacyConnectionProvider()));
     private final ReciboGeneralService reciboGeneralService = new ReciboGeneralService(
             new JdbcReciboGeneralDAO(),
+            new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final NumeracionComprobantesService numeracionComprobantesService
+            = new NumeracionComprobantesService(
+                    new JdbcNumeracionComprobantesDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final PreparacionReciboAlquilerService preparacionReciboAlquilerService
+            = new PreparacionReciboAlquilerService(
+                    new JdbcPreparacionReciboAlquilerDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final PreparacionLiquidacionService preparacionLiquidacionService
+            = new PreparacionLiquidacionService(new JdbcPreparacionLiquidacionDAO(),
+                    new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final ClienteReciboService clienteReciboService = new ClienteReciboService(
+            new JdbcClienteReciboDAO(),
             new JdbcTransactionManager(new LegacyConnectionProvider()));
 
     public Facturacion() {
@@ -1833,8 +1857,15 @@ public class Facturacion extends javax.swing.JFrame {
         ElegirCliente ec = new ElegirCliente(this, true);
         ec.mostrar("Cliente");
         if (ec.seleccionado!=null){
-            tfPersonaR.setText(ec.seleccionado.toString());
-            cargarClienteR();
+            try {
+                ClienteReciboDTO cliente=clienteReciboService.buscarPorId(
+                        Integer.parseInt(ec.seleccionado.getPrimero().toString()));
+                if(cliente!=null)aplicarClienteRecibo(cliente);
+            } catch (FacturacionException ex) {
+                invalidarClienteRecibo();
+                Datos.Procedimientos.escribirEnLog("Error al seleccionar cliente por ID: "+ex);
+                JOptionPane.showMessageDialog(this,"No se pudo consultar el cliente.");
+            }
         }
     }//GEN-LAST:event_btnBuscarClienteReciboMousePressed
 
@@ -2125,112 +2156,71 @@ public class Facturacion extends javax.swing.JFrame {
         }
     }
     
-    public void cargarContrato(int id){
-        
-        if (!ABMContratoA.ajustarImporteAlquiler(this, id)) return;
-        
-        ResultSet rs = SqlMetodo.runQuery("SELECT tipo_inmueble, direccion_inmueble, id_inquilino_contratoalquiler, piso_departamento, dpto_departamento  \n"
-                    + " FROM inmobiliaria.contratoalquiler "
-                    + " INNER JOIN inmobiliaria.inmueble ON id_inmueble = id_inmueble_contratoalquiler\n"
-                    + " LEFT JOIN inmobiliaria.departamento ON id_inmueble_departamento = id_inmueble \n"
-                    + " WHERE  id_contratoalquiler = "+id);
-        try {
-            if (rs.next()){
-                limpiarPantalla();
-                id_alquiler = id;
-                tfTipoInmueble.setText(rs.getString(1));
-                if (rs.getString("piso_departamento")!=null){
-                    tfDireccionInmueble.setText(rs.getString(2)+" Piso:"+rs.getString("piso_departamento")+"-"+rs.getString("dpto_departamento"));
-                } else {
-                    tfDireccionInmueble.setText(rs.getString(2));
-                }
-                
-                cargarCliente(rs.getInt(3));
-                cargarItems(id,rs.getString(1));
-            } 
-        } catch (SQLException ex) {
-            Datos.Procedimientos.escribirEnLog("Error en linea 1328 en cargarContacto de la facturacion: "+ex.toString());
+    public void cargarContrato(int id) {
+        ResultadoReajuste resultado =
+                ABMContratoA.procesarReajusteAlquiler(this, id);
+
+        if (resultado == ResultadoReajuste.CANCELADO
+                || resultado == ResultadoReajuste.ERROR) {
+
+            return;
         }
-    }
-    
-    private void cargarCliente(int idCli){
-        String consulta= "SELECT id_persona, razonsocial_persona, tipodoc_persona, nrodoc_persona, \n" +
-                         "mail_persona, telefono_persona, direccion_persona,  \n" +
-                         "nombre_ciudad, nombre_provincia\n" +
-                        " FROM inmobiliaria.persona INNER JOIN inmobiliaria.ciudad ON id_ciudad_persona = id_ciudad "+
-                        "INNER JOIN inmobiliaria.provincia ON id_provincia_ciudad =  id_provincia "+ 
-                        "WHERE id_persona = "+idCli+" and tipo_persona<>'Titular' and tipo_persona<>'Administrador'";
-        ResultSet join= SqlMetodo.runQuery(consulta);
+
+        boolean reajustePendiente =
+                resultado == ResultadoReajuste.POSTERGADO;
+
         try {
-            if (join.next()){
-                tfPersona.setText(join.getString(2));
-                tfCuit.setText(join.getString(4));
-            } 
-        } catch (SQLException ex) {
-            Datos.Procedimientos.escribirEnLog("Error en linea 1352 en cargarCliente de la facturacion: "+ex.toString());
-        }  
-    }
-    
-    private void cargarItems(int idAlq, String tipo){
-        ResultSet rs = SqlMetodo.runQuery("SELECT montoactual_contratoalquiler, proximocobro_contratoalquiler, " +                
-                    "(\n" +
-                    "  CASE WHEN tipo_recargo_contratoalquiler=1 THEN \n" +
-                    "    ( (montoactual_contratoalquiler * recargo_contratoalquiler/100) * date_part('day', current_date - (proximocobro_contratoalquiler + (diavencimiento_contratoalquiler-1 || ' day')::interval)))    \n" +
-                    "  WHEN tipo_recargo_contratoalquiler=2 THEN\n" +
-                    "    (recargo_contratoalquiler * date_part('day', current_date - (proximocobro_contratoalquiler + (diavencimiento_contratoalquiler-1 || ' day')::interval)))\n" +
-                    "  END\n" +
-                    ") as Recargo,\n" +              
-                    " id_inmueble_contratoalquiler, saldo_contratoalquiler, " +
-                    " extract(year from age(proximocobro_contratoalquiler, fecha_contratoalquiler))*12 + extract(month from age(proximocobro_contratoalquiler, fecha_contratoalquiler)) + 1 as mesesAbonados,\n" +
-                    " extract(year from age(fin_contratoalquiler, fecha_contratoalquiler))*12 + extract(month from age(fin_contratoalquiler, fecha_contratoalquiler)) + 1 as mesesTotal\n" +
-                    " FROM inmobiliaria.contratoalquiler " +
-                    " WHERE id_contratoalquiler = "+idAlq);
-        try {
-            if (rs.next()){
-                int mesPago = Integer.parseInt(new SimpleDateFormat("MM").format(rs.getDate("proximocobro_contratoalquiler")));
-                int anioPago = Integer.parseInt(new SimpleDateFormat("yyyy").format(rs.getDate("proximocobro_contratoalquiler")));
-                                
-                dateFechaItem.setDate(rs.getDate("proximocobro_contratoalquiler"));
-                tfDescripcion.setText("Alquiler del mes "+mesPago+" del "+anioPago+"  "+rs.getString("mesesAbonados")+"/"+rs.getString("mesesTotal"));
-                tfMonto.setText(Float.toString(rs.getFloat("montoactual_contratoalquiler")));
+
+            PreparacionReciboAlquilerDTO preparacion =
+                    preparacionReciboAlquilerService.preparar(id);
+
+            limpiarPantalla();
+
+            id_alquiler = preparacion.getIdContrato();
+
+            tfTipoInmueble.setText(
+                    preparacion.getTipoInmueble());
+
+            tfDireccionInmueble.setText(
+                    preparacion.getDireccion());
+
+            tfPersona.setText(
+                    preparacion.getNombreInquilino());
+
+            tfCuit.setText(
+                    preparacion.getDocumentoInquilino());
+
+            for (ItemComprobanteDTO preparado
+                    : preparacion.getItems()) {
+
+                dateFechaItem.setDate(
+                        java.sql.Date.valueOf(preparado.getFecha()));
+
+                tfDescripcion.setText(
+                        preparado.getDescripcion());
+
+                tfMonto.setText(
+                        preparado.getMonto().toPlainString());
+
                 cargarProducto();
-                if (rs.getFloat(3) > 0){
-                    tfDescripcion.setText("Recargo por retraso en el pago");
-                    tfMonto.setText(Float.toString(rs.getFloat("Recargo")));
-                    cargarProducto();
-                }
-                ResultSet rsExpensas = SqlMetodo.runQuery("SELECT montoExpensas_inmueble, montoMunicipal_inmueble, montoEMOS_inmueble "
-                        + " FROM inmobiliaria.inmueble "
-                        + " WHERE id_inmueble = "+rs.getInt(4));
-                if (rsExpensas.next()){
-                    if (rsExpensas.getFloat("montoExpensas_inmueble")>0){
-                        dateFechaItem.setDate(rs.getDate(2));
-                        tfDescripcion.setText("Expensas del mes "+new SimpleDateFormat("MM").format(rs.getDate(2))+" del "+new SimpleDateFormat("yyyy").format(rs.getDate(2)));
-                        tfMonto.setText(Float.toString(rsExpensas.getFloat("montoExpensas_inmueble")));
-                        cargarProducto();
-                    }
-                    if (rsExpensas.getFloat("montoMunicipal_inmueble")>0){
-                        dateFechaItem.setDate(rs.getDate(2));
-                        tfDescripcion.setText("Imp. Municipal "+new SimpleDateFormat("MM").format(rs.getDate(2))+"/"+new SimpleDateFormat("yyyy").format(rs.getDate(2)));
-                        tfMonto.setText(Float.toString(rsExpensas.getFloat("montoMunicipal_inmueble")));
-                        cargarProducto();
-                    }
-                    if (rsExpensas.getFloat("montoEMOS_inmueble")>0){
-                        dateFechaItem.setDate(rs.getDate(2));
-                        tfDescripcion.setText("EMOS "+new SimpleDateFormat("MM").format(rs.getDate(2))+"/"+new SimpleDateFormat("yyyy").format(rs.getDate(2)));
-                        tfMonto.setText(Float.toString(rsExpensas.getFloat("montoEMOS_inmueble")));
-                        cargarProducto();
-                    }
-                }
-                if (rs.getFloat(5) > 0){
-                    dateFechaItem.setDate(rs.getDate(2));
-                    tfDescripcion.setText("Bonificacion saldo anterior");
-                    tfMonto.setText(Float.toString(rs.getFloat(5)*-1));
-                    cargarProducto();
-                }
-            } 
-        } catch (SQLException ex) {
-            Datos.Procedimientos.escribirEnLog("Error en linea 1395 en cargarItems de la facturacion: "+ex.toString());
+            }
+
+            if (reajustePendiente) {
+
+                taObsTalonario.setText(
+                        "Reajuste de alquiler pendiente.");
+            }
+
+        } catch (FacturacionException ex) {
+
+            Datos.Procedimientos.escribirEnLog(
+                    "Error preparando recibo de alquiler: " + ex);
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    ex.getMessage(),
+                    "No se pudo cargar el contrato",
+                    JOptionPane.ERROR_MESSAGE);
         }
     }
         
@@ -2267,55 +2257,16 @@ public class Facturacion extends javax.swing.JFrame {
         invalidarClienteRecibo();
 
         try {
-            // Literal escapado de PostgreSQL para la API actual de SqlMetodo.
-            String nombreSql = "E'" + nombre.replace("\\", "\\\\")
-                    .replace("'", "''") + "'";
-
-            String consulta =
-                    "SELECT p.id_persona, p.razonsocial_persona, p.nrodoc_persona, "
-                    + "p.direccion_persona, c.nombre_ciudad, pr.nombre_provincia "
-                    + "FROM inmobiliaria.persona p "
-                    + "LEFT JOIN inmobiliaria.ciudad c ON c.id_ciudad = p.id_ciudad_persona "
-                    + "LEFT JOIN inmobiliaria.provincia pr ON pr.id_provincia = c.id_provincia_ciudad "
-                    + "WHERE lower(p.razonsocial_persona) = lower(" + nombreSql + ") "
-                    + "AND p.tipo_persona NOT IN ('Titular', 'Administrador') "
-                    + "LIMIT 2";
-
-            boolean duplicado = false;
-
-            try (ResultSet rs = SqlMetodo.runQuery(consulta)) {
-                if (rs == null) {
-                    throw new SQLException("La consulta de cliente no devolvió un resultado.");
-                }
-
-                if (rs.next()) {
-                    int id = rs.getInt("id_persona");
-                    String razonSocial = rs.getString("razonsocial_persona");
-                    String documento = rs.getString("nrodoc_persona");
-                    String direccion = rs.getString("direccion_persona");
-                    String ciudad = rs.getString("nombre_ciudad");
-                    String provincia = rs.getString("nombre_provincia");
-
-                    duplicado = rs.next();
-
-                    if (!duplicado) {
-                        tfPersonaR.setText(razonSocial);
-                        tfCuitR.setText(documento);
-                        tfDireccionR.setText(direccion);
-                        tfCiudadR.setText(ciudad);
-                        tfProvinciaR.setText(provincia);
-                        nombreClienteRValidado = razonSocial.trim();
-                        id_clienteR = id;
-                        return;
-                    }
-                }
-            }
-
-            if (duplicado) {
+            List<ClienteReciboDTO> coincidencias=clienteReciboService.buscarExacto(nombre);
+            if (coincidencias.size()>1) {
                 JOptionPane.showMessageDialog(this,
                         "Hay más de un cliente con ese nombre. "
                         + "No se puede identificar a cuál corresponde el recibo.");
                 return;
+            }
+            if (coincidencias.size()==1) {
+                ClienteReciboDTO cliente=coincidencias.get(0);
+                aplicarClienteRecibo(cliente);return;
             }
 
             int opcion = JOptionPane.showConfirmDialog(
@@ -2331,7 +2282,7 @@ public class Facturacion extends javax.swing.JFrame {
                 }
                 Instancias.getInstance().abmPersona.mostrar(nombre);
             }
-        } catch (SQLException ex) {
+        } catch (FacturacionException ex) {
             invalidarClienteRecibo();
             Datos.Procedimientos.escribirEnLog("Error en cargarClienteR: " + ex);
             JOptionPane.showMessageDialog(this, "No se pudo consultar el cliente.");
@@ -2339,6 +2290,7 @@ public class Facturacion extends javax.swing.JFrame {
             cargandoCliente = false;
         }
     }
+    private void aplicarClienteRecibo(ClienteReciboDTO cliente){tfPersonaR.setText(cliente.getNombre());tfCuitR.setText(cliente.getDocumento());tfDireccionR.setText(cliente.getDireccion());tfCiudadR.setText(cliente.getCiudad());tfProvinciaR.setText(cliente.getProvincia());nombreClienteRValidado=cliente.getNombre().trim();id_clienteR=cliente.getId();}
     
     private void cargarObjetoComprobante(){
         comp.setNumeroComprobante(maxFactura);
@@ -2438,88 +2390,20 @@ public class Facturacion extends javax.swing.JFrame {
     //-----------------------LIQUIDACION----------------------------------------
         
     public void cargarLiquidacion(int idContratoAlq){
-        ResultSet rs = SqlMetodo.runQuery("SELECT tipo_inmueble, direccion_inmueble, id_propietario_inmueble, comision_contratoalquiler FROM inmobiliaria.contratoalquiler "
-                    + " INNER JOIN inmobiliaria.inmueble ON id_inmueble = id_inmueble_contratoalquiler\n"
-                    + " WHERE  id_contratoalquiler = "+idContratoAlq);
         try {
-            if (rs.next()){
-                limpiarPantalla();
-                id_alquilerliquidacion = idContratoAlq;
-                tfTipoInmuebleLiq.setText(rs.getString(1));
-                tfDireccionInmuebleLiq.setText(rs.getString(2));
-                cargarPropietario(rs.getInt(3));                
-                id_comprobantealquiler_asociado = cargarItemsLiq(idContratoAlq);
+            PreparacionLiquidacionDTO preparacion=preparacionLiquidacionService.preparar(idContratoAlq);
+            limpiarPantalla();id_alquilerliquidacion=preparacion.getIdContrato();
+            tfTipoInmuebleLiq.setText(preparacion.getTipoInmueble());tfDireccionInmuebleLiq.setText(preparacion.getDireccion());
+            tfPropietario.setText(preparacion.getNombrePropietario());tfCuitPropietario.setText(preparacion.getDocumentoPropietario());
+            id_comprobantealquiler_asociado=preparacion.getIdReciboOrigen();
+            for(ItemComprobanteDTO preparado:preparacion.getItems()){
+                dateFechaItemLiq.setDate(java.sql.Date.valueOf(preparado.getFecha()));tfDescripcionLiq.setText(preparado.getDescripcion());
+                tfMontoLiq.setText(preparado.getMonto().toPlainString());cargarProductoLiq();
             } 
-        } catch (SQLException ex) {
-            Datos.Procedimientos.escribirEnLog("Error en linea 1328 en cargarContacto de la facturacion: "+ex.toString());
+        } catch (FacturacionException ex) {
+            Datos.Procedimientos.escribirEnLog("Error preparando liquidación: "+ex.toString());JOptionPane.showMessageDialog(this,ex.getMessage());
         }
     }
-    
-    private void cargarPropietario(int idCli){
-        String consulta= "SELECT id_persona, razonsocial_persona, tipodoc_persona, nrodoc_persona, \n" +
-                         "mail_persona, telefono_persona, direccion_persona,  \n" +
-                         "nombre_ciudad, nombre_provincia\n" +
-                        " FROM inmobiliaria.persona INNER JOIN inmobiliaria.ciudad ON id_ciudad_persona = id_ciudad "+
-                        "INNER JOIN inmobiliaria.provincia ON id_provincia_ciudad =  id_provincia "+ 
-                        "WHERE id_persona = "+idCli+" and tipo_persona<>'Titular' and tipo_persona<>'Administrador'";
-        ResultSet join= SqlMetodo.runQuery(consulta);
-        try {
-            if (join.next()){
-                tfPropietario.setText(join.getString(2));
-                tfCuitPropietario.setText(join.getString(4));
-            } 
-        } catch (SQLException ex) {
-            Datos.Procedimientos.escribirEnLog("Error en linea 1352 en cargarCliente de la facturacion: "+ex.toString());
-        }  
-    }
-
-    private int cargarItemsLiq(int idContratoAlq){
-        ResultSet rs = SqlMetodo.runQuery("SELECT id_comprobantealquiler, tipo_comprobantealquiler, nro_comprobantealquiler, \n" +
-            "       total_comprobantealquiler, fecha_comprobantealquiler, id_contratoalquiler_comprobantealquiler, \n" +
-            "       id_vendedor_comprobantealquiler, observacion_comprobantealquiler, \n" +
-            "       estado_comprobantealquiler, comision_contratoalquiler, tipo_comision_contratoalquiler\n" +
-            "  FROM inmobiliaria.comprobantealquiler\n" +
-            "  INNER JOIN inmobiliaria.contratoalquiler ON id_contratoalquiler = id_contratoalquiler_comprobantealquiler \n" +
-            "  WHERE estado_comprobantealquiler='Aprobado' AND tipo_comprobantealquiler='Recibo de Alquiler' AND id_comprobante_liquidacion=0 AND id_contratoalquiler_comprobantealquiler = "+idContratoAlq+
-            "  ORDER BY id_comprobantealquiler ASC");
-        try {
-            if (rs.next()){
-                ResultSet rsItems = SqlMetodo.runQuery(" SELECT descripcion_item, fecha_item, monto_item "
-                        + " FROM inmobiliaria.item "
-                        + " WHERE id_comprobantealquiler_item="+rs.getString("id_comprobantealquiler"));
-                double totalAlq = 0;
-                double recargo = 0;
-                while (rsItems.next()){
-                    dateFechaItemLiq.setDate(rs.getDate("fecha_comprobantealquiler"));
-                    tfDescripcionLiq.setText(rsItems.getString("descripcion_item"));
-                    tfMontoLiq.setText(rsItems.getString("monto_item"));
-                    cargarProductoLiq();
-                    if (rsItems.getString("descripcion_item").startsWith("Alquiler del mes") && totalAlq==0){
-                        totalAlq = rsItems.getDouble("monto_item");
-                    }
-                    if (rsItems.getString("descripcion_item").trim().equals("Recargo por retraso en el pago")){
-                        recargo = rsItems.getDouble("monto_item");
-                    }
-                    
-                }
-                                
-                dateFechaItemLiq.setDate(new Date());
-                tfDescripcionLiq.setText("Administración");
-                if (rs.getInt("tipo_comision_contratoalquiler")==1){
-                    tfMontoLiq.setText(""+(-1*(totalAlq+recargo)*(rs.getDouble("comision_contratoalquiler")/100)));
-                } else {
-                    tfMontoLiq.setText(""+(-1*rs.getDouble("comision_contratoalquiler")));
-                }
-                cargarProductoLiq();
-                return rs.getInt("id_comprobantealquiler");
-            } else {
-                return -1;
-            }             
-        } catch (SQLException ex) {
-            ex.printStackTrace();
-            return -1;
-        }
-    }    
     
     //-----------------------Funciones De Limpieza.-----------------------------
     private void quitarProductoDeTabla(int fila, javax.swing.JTable tabla){
@@ -2617,30 +2501,18 @@ public class Facturacion extends javax.swing.JFrame {
     }
     //Calculos
     private void calcularNroComprobantes(){
-        String consulta="(SELECT coalesce(Max(nro_comprobante),0), tipo_comprobante  FROM inmobiliaria.comprobante WHERE tipo_comprobante = 'Recibo X' GROUP BY  tipo_comprobante)\n" +
-                        "UNION\n" +
-                        "(SELECT coalesce(Max(nro_comprobantealquiler),0), tipo_comprobantealquiler FROM inmobiliaria.comprobantealquiler WHERE tipo_comprobantealquiler = 'Recibo de Alquiler' GROUP BY  tipo_comprobantealquiler)\n" +
-                        "UNION\n" +
-                        "(SELECT coalesce(Max(nro_comprobantealquiler),0), tipo_comprobantealquiler FROM inmobiliaria.comprobantealquiler WHERE tipo_comprobantealquiler = 'Liquidacion' GROUP BY  tipo_comprobantealquiler)";
-        ResultSet nroComps= SqlMetodo.runQuery(consulta);
-        maxFactura = 0;
-        maxRecibo = 0;
-        maxLiquidacion = 0;
         try {
-            while (nroComps.next()){
-                if (nroComps.getString(2).equals("Recibo X"))
-                    maxRecibo = nroComps.getInt(1);
-                if (nroComps.getString(2).equals("Recibo de Alquiler"))
-                    maxFactura = nroComps.getInt(1);
-                if (nroComps.getString(2).equals("Liquidacion"))
-                    maxLiquidacion = nroComps.getInt(1);
-            }
-        } catch (SQLException ex) {
+            NumeracionComprobantesDTO numeros
+                    = numeracionComprobantesService.obtenerSiguientes();
+            maxFactura = numeros.getReciboAlquiler();
+            maxRecibo = numeros.getReciboGeneral();
+            maxLiquidacion = numeros.getLiquidacion();
+        } catch (FacturacionException ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 1207 en calcularNroComprobantes de la facturacion: "+ex.toString());
+            maxFactura = 1;
+            maxRecibo = 1;
+            maxLiquidacion = 1;
         }
-        maxFactura ++;
-        maxRecibo ++;
-        maxLiquidacion ++;
         lbNroFactura.setText("Nº 0001-"+Datos.Procedimientos.completaConCero(Integer.toString(maxFactura), 8));
         lbNroFacturaR.setText("Nº 0001-"+Datos.Procedimientos.completaConCero(Integer.toString(maxRecibo), 8));
         lbNroFacturaLiq.setText("Nº 0001-"+Datos.Procedimientos.completaConCero(Integer.toString(maxLiquidacion), 8));

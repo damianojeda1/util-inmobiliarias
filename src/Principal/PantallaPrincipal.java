@@ -7,7 +7,6 @@ import Facturacion.Facturacion;
 import Listados.ListaContratos;
 import Objetos.Tripla;
 import ProcedimientosSQL.Conexion;
-import ProcedimientosSQL.SqlMetodo;
 import inmobiliaria.contabilidad.dao.jdbc.JdbcMovimientoCajaDAO;
 import inmobiliaria.contabilidad.dao.jdbc.JdbcCajaDiariaDAO;
 import inmobiliaria.contabilidad.dto.LineaAdministracionDTO;
@@ -33,7 +32,6 @@ import java.awt.event.ItemListener;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseListener;
 import java.awt.event.WindowListener;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Calendar;
 import java.util.List;
@@ -49,8 +47,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -65,8 +61,9 @@ import javax.swing.table.DefaultTableCellRenderer;
 
 public class PantallaPrincipal extends javax.swing.JFrame implements MouseListener, WindowListener, ItemListener, KeyListener, ActionListener {
 
-    String condicionFiltro = "";
-    String tablasInmueble = "inmobiliaria.inmueble";
+    private inmobiliaria.inmueble.dto.BusquedaInmuebleCriteriosDTO criteriosInmueble;
+    private final inmobiliaria.inmueble.service.BusquedaInmuebleService busquedaInmuebleService=new inmobiliaria.inmueble.service.BusquedaInmuebleService(new inmobiliaria.inmueble.dao.jdbc.JdbcBusquedaInmuebleDAO(),new JdbcTransactionManager(new LegacyConnectionProvider()));
+    private final inmobiliaria.persona.service.SelectorPersonaService selectorPersonaService=new inmobiliaria.persona.service.SelectorPersonaService(new inmobiliaria.persona.dao.jdbc.JdbcSelectorPersonaDAO(),new JdbcTransactionManager(new LegacyConnectionProvider()));
     private final MovimientoCajaService movimientoCajaService = new MovimientoCajaService(
             new JdbcMovimientoCajaDAO(),
             new JdbcTransactionManager(new LegacyConnectionProvider()));
@@ -800,9 +797,6 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         else if (evt.getSource() == tblCliente) {
             PantallaPrincipal.this.tblClienteMouseClicked(evt);
         }
-        else if (evt.getSource() == btnBrowser) {
-            PantallaPrincipal.this.clickListar(evt);
-        }
     }
 
     public void mouseEntered(java.awt.event.MouseEvent evt) {
@@ -926,7 +920,8 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         if (evt.getClickCount() == 2 && tblCliente.getSelectedRow()>=0) {
             if (Datos.Instancias.getInstance().abmPersona == null)
                 Datos.Instancias.getInstance().abmPersona = new ABM.AbmPersona();
-            Datos.Instancias.getInstance().abmPersona.mostrar(tblCliente.getValueAt(tblCliente.getSelectedRow(), 0).toString());
+            Tripla cliente=(Tripla)tblCliente.getValueAt(tblCliente.getSelectedRow(),0);
+            Datos.Instancias.getInstance().abmPersona.mostrar(Integer.parseInt(cliente.getPrimero().toString()));
         }
     }//GEN-LAST:event_tblClienteMouseClicked
 
@@ -952,11 +947,9 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
 
     private void cbTipoIItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cbTipoIItemStateChanged
         // TODO add your handling code here:  
-        this.condicionFiltro = "";
-        this.tablasInmueble = " inmobiliaria.inmueble ";
+        this.criteriosInmueble = null;
         refrezcarListas("Inmueble");
         if (evt.getStateChange()==1){
-            this.tablasInmueble = " inmobiliaria.inmueble ";            
             refrezcarListas("Inmueble");
         }
     }//GEN-LAST:event_cbTipoIItemStateChanged
@@ -986,9 +979,8 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
 
     private void cbEstadoInmItemStateChanged(java.awt.event.ItemEvent evt) {//GEN-FIRST:event_cbEstadoInmItemStateChanged
         // TODO add your handling code here:
+        this.criteriosInmueble = null;
         if (this.cbEstadoInm.getSelectedItem().toString().equals("Todos")){
-            this.condicionFiltro = "";
-            this.tablasInmueble = " inmobiliaria.inmueble ";
             refrezcarListas("Inmueble");
         }
         if (evt.getStateChange()==1){
@@ -1236,8 +1228,7 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         if (ba.busquedaRealizada){
             cbTipoI.setSelectedIndex(0);
             cbEstadoInm.setSelectedIndex(0);
-            this.tablasInmueble = ba.obtenerInner();
-            this.condicionFiltro = ba.obtenerCondicion();
+            this.criteriosInmueble = ba.obtenerCriterios();
         }
         refrezcarListas("Inmueble");
     }
@@ -1245,9 +1236,7 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
     public void refrezcarListas(String refrescar){
         if ("Cliente".equals(refrescar)) {
             tblCliente.setRowSorter(null);
-            listarPersona(
-                    " WHERE tipo_persona = 'Cliente' AND estado_persona = TRUE",
-                    tblCliente);
+            listarClientes();
             aplicarFiltroClientes();
         }
         if(refrescar.equals("Inmueble")){
@@ -1270,70 +1259,14 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         }        
     }
     
-    private void listarPersona(String condicion, javax.swing.JTable tbl){
-       String[] nombCabecera = {"Nombre","DNI","E-Mail","Teléfono","Dirección","Localidad"};
-       String consulta = "Select id_persona, razonsocial_persona, nrodoc_persona, mail_persona, telefono_persona, direccion_persona, "
-                            + "(select nombre_ciudad from inmobiliaria.ciudad where id_ciudad= id_ciudad_persona) "
-                            + "from inmobiliaria.persona "+condicion+" order by razonsocial_persona";
-       boolean[] cantEdit = new boolean [] {false, false, false, false, false, false};
-       construirTablaId(nombCabecera, cantEdit,consulta, tbl);   
-    }    
+    private void listarClientes(){String[] h={"Nombre","DNI","E-Mail","Teléfono","Dirección","Localidad"};DefaultTableModel m=new DefaultTableModel(new Object[][]{},h){public boolean isCellEditable(int r,int c){return false;}};try{for(inmobiliaria.persona.dto.PersonaSeleccionDTO p:selectorPersonaService.listar("Cliente",""))m.addRow(new Object[]{new Tripla(p.getId(),null,p.getNombre()),p.getDocumento(),p.getMail(),p.getTelefono(),p.getDireccion(),p.getLocalidad()});}catch(inmobiliaria.persona.service.SelectorPersonaException ex){Datos.Procedimientos.escribirEnLog("Error listando clientes: "+ex);JOptionPane.showMessageDialog(this,ex.getMessage());}tblCliente.setModel(m);}
     
     private void listarInmueble(String condicion) {
-        String estadoInmueble = "";
-
-        switch (cbEstadoInm.getSelectedIndex()) {
-            case 1:
-                estadoInmueble = " AND estado_inmueble IN "
-                        + "('Alquiler', 'Alquiler-Venta', 'Rescindido', 'Finalizado') ";
-                break;
-            case 2:
-                estadoInmueble = " AND estado_inmueble IN ('Venta', 'Alquiler-Venta') ";
-                break;
-            case 3:
-                estadoInmueble = " AND estado_inmueble = 'Vigente' ";
-                break;
-            case 4:
-                estadoInmueble = " AND estado_inmueble = 'Vendido' ";
-                break;
-            case 5:
-                estadoInmueble = " AND estado_inmueble = 'No disponible' ";
-                break;
-        }
-
         String[] cabeceras = {
             "Inmueble", "Dirección y localidad", "Sector", "Servicios", "Propietario"
         };
-
-        String consulta =
-                "SELECT id_inmueble, tipo_inmueble, "
-                + "CONCAT_WS(' · ', NULLIF(BTRIM(direccion_inmueble), ''), "
-                + "NULLIF(CONCAT_WS(', ', NULLIF(BTRIM(nombre_ciudad), ''), "
-                + "NULLIF(BTRIM(nombre_provincia), '')), '')), "
-                + "nombre_sector, "
-                + "CONCAT_WS(', ', "
-                + "CASE WHEN agua_inmueble THEN 'Agua' END, "
-                + "CASE WHEN luz_inmueble THEN 'Luz' END, "
-                + "CASE WHEN gas_inmueble THEN 'Gas' END, "
-                + "CASE WHEN cloaca_inmueble THEN 'Cloaca' END, "
-                + "CASE WHEN pavimento_inmueble THEN 'Pavimento' END, "
-                + "CASE WHEN telefono_inmueble THEN 'Telefonía' END), "
-                + "razonsocial_persona "
-                + "FROM " + tablasInmueble
-                + " INNER JOIN inmobiliaria.sector ON id_sector = id_sector_inmueble "
-                + "INNER JOIN inmobiliaria.ciudad ON id_ciudad = id_ciudad_inmueble "
-                + "INNER JOIN inmobiliaria.provincia ON id_provincia = id_provincia_ciudad "
-                + "INNER JOIN inmobiliaria.persona ON id_persona = id_propietario_inmueble "
-                + condicion + " " + estadoInmueble + " " + condicionFiltro
-                + " ORDER BY direccion_inmueble";
-
         tblInmuebles.setRowSorter(null);
-
-        construirTablaId(
-                cabeceras,
-                new boolean[cabeceras.length],
-                consulta,
-                tblInmuebles);
+        inmobiliaria.inmueble.dto.BusquedaInmuebleCriteriosDTO f=criteriosInmueble==null?new inmobiliaria.inmueble.dto.BusquedaInmuebleCriteriosDTO():criteriosInmueble;if(criteriosInmueble==null){if(!"Todos".equals(cbTipoI.getSelectedItem()))f.tipoGeneral="Galpón".equals(cbTipoI.getSelectedItem())?"Galpon":String.valueOf(cbTipoI.getSelectedItem());String[] estados={null,"Alquiler","Venta","Vigente","Vendido","No disponible"};f.estado=estados[cbEstadoInm.getSelectedIndex()];}DefaultTableModel modelo=new DefaultTableModel(new Object[][]{},cabeceras){public boolean isCellEditable(int r,int c){return false;}};try{for(inmobiliaria.inmueble.dto.InmuebleListadoDTO x:busquedaInmuebleService.buscar(f))modelo.addRow(new Object[]{new Tripla(x.getId(),null,x.getTipo()),x.getDireccionSector(),x.getSector(),x.getServicios(),x.getPropietario()});}catch(inmobiliaria.inmueble.service.InmuebleDetalleException ex){Datos.Procedimientos.escribirEnLog("Error listando inmuebles: "+ex);JOptionPane.showMessageDialog(this,ex.getMessage());}tblInmuebles.setModel(modelo);
 
         javax.swing.table.TableColumnModel columnas =
                 tblInmuebles.getColumnModel();
@@ -1386,38 +1319,6 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
         JOptionPane.showMessageDialog(this, ex.getMessage(), "Alquileres", JOptionPane.ERROR_MESSAGE);
     }
 
-    private void construirTablaId(String [] nombCabecera, final boolean[] cantEdit ,String consulta,javax.swing.JTable tblListados){
-        ResultSet rs = SqlMetodo.runQuery(consulta);
-        DefaultTableModel modelo= new javax.swing.table.DefaultTableModel(new Object [][] {},nombCabecera) {
-           boolean[] canEdit = cantEdit;
-           public boolean isCellEditable(int rowIndex, int columnIndex) {
-                return canEdit [columnIndex];
-           }
-        };
-        modelo.setColumnCount(nombCabecera.length);
-        int i = 0;
-        tblListados.setModel(modelo);
-        try {
-            while(rs.next()){                  
-                  modelo.setNumRows(i + 1);
-                  tblListados.setModel(modelo);
-                  Tripla t = new Tripla(rs.getString(1),null, rs.getString(2));
-                  tblListados.setValueAt(t, i, 0);
-                  for(int j=1; j < nombCabecera.length; j++){
-                      if (j==7 && !rs.getString(j + 2).isEmpty()) //Esto se hace para sacar la última coma en los servicios
-                        tblListados.setValueAt(rs.getString(j + 2).substring(0, rs.getString(j + 2).length()-2), i, j);
-                      else
-                        tblListados.setValueAt(rs.getString(j + 2), i, j);
-                      
-                  }
-                  i++;
-              }
-            
-          } catch (SQLException ex) {
-                Datos.Procedimientos.escribirEnLog("Error en construirTablaId en pantallaPrincipal linea 947: "+ex.toString());
-          }
-    }
-    
     private void eliminarInmueble() {
         int fila = tblInmuebles.getSelectedRow();
         if (fila < 0) {
@@ -1447,61 +1348,6 @@ public class PantallaPrincipal extends javax.swing.JFrame implements MouseListen
             Datos.Procedimientos.escribirEnLog("Error al eliminar inmueble #" + id + ": " + ex);
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Eliminar inmueble",
                     JOptionPane.WARNING_MESSAGE);
-        }
-    }
-
-    private boolean borrarInmuebleEnTransaccion(int id) throws SQLException {
-        Connection cn = Conexion.getInstance();
-
-        if (cn == null || cn.isClosed() || !cn.getAutoCommit()) {
-            throw new SQLException("No hay una conexión disponible para iniciar el borrado.");
-        }
-
-        String[] subtipos = {
-            "local", "casa", "departamento", "campo", "cochera", "galpon"
-        };
-
-        cn.setAutoCommit(false);
-        boolean transaccionCerrada = false;
-
-        try {
-            for (String tabla : subtipos) {
-                String sql = "DELETE FROM inmobiliaria." + tabla
-                        + " WHERE id_inmueble_" + tabla + " = ?";
-
-                try (PreparedStatement ps = cn.prepareStatement(sql)) {
-                    ps.setInt(1, id);
-                    ps.executeUpdate();
-                }
-            }
-
-            int filas;
-            try (PreparedStatement ps = cn.prepareStatement(
-                    "DELETE FROM inmobiliaria.inmueble WHERE id_inmueble = ?")) {
-                ps.setInt(1, id);
-                filas = ps.executeUpdate();
-            }
-
-            if (filas == 1) {
-                cn.commit();
-            } else {
-                cn.rollback();
-            }
-
-            transaccionCerrada = true;
-            return filas == 1;
-        } catch (SQLException | RuntimeException ex) {
-            try {
-                cn.rollback();
-                transaccionCerrada = true;
-            } catch (SQLException rollbackEx) {
-                ex.addSuppressed(rollbackEx);
-            }
-            throw ex;
-        } finally {
-            if (transaccionCerrada) {
-                cn.setAutoCommit(true);
-            }
         }
     }
 

@@ -25,6 +25,8 @@ public interface ContratoAlquilerDAO {
     void deleteGarantes(Connection connection, int idContrato) throws SQLException;
     void deleteInquilinosAdicionales(Connection connection, int idContrato) throws SQLException;
     int insert(Connection connection, ContratoAlquilerGuardarDTO contrato) throws SQLException;
+    void updateInmuebleParaAlta(Connection connection, ContratoAlquilerGuardarDTO contrato)
+            throws SQLException;
     void updateEstadoInmueble(Connection connection, int idInmueble, String estado) throws SQLException;
     void insertGarante(Connection connection, int idContrato, int idGarante) throws SQLException;
     void insertInquilinoAdicional(Connection connection, int idContrato, int idInquilino) throws SQLException;

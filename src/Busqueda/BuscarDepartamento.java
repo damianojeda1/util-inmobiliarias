@@ -5,9 +5,6 @@
  */
 package Busqueda;
 
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import javax.swing.ImageIcon;
 
 /**
@@ -419,16 +416,9 @@ public class BuscarDepartamento extends javax.swing.JDialog {
     }
     
     private void llenarCBSector(){
-        cbSector.removeAllItems();
-        String consulta = "SELECT id_sector,nombre_sector FROM inmobiliaria.sector;";
-        ResultSet rs = SqlMetodo.runQuery(consulta);
-        try {
-            cbSector.addItem(new Objetos.Tripla(0, null , "Indiferente"));
-            while (rs.next())
-                cbSector.addItem(new Objetos.Tripla(rs.getObject(1), null , rs.getObject(2)));
-        } catch (SQLException ex) {
-            Datos.Procedimientos.escribirEnLog(ex.toString());
-        }            
+        Datos.Procedimientos.llenarCBSector(cbSector);
+        cbSector.insertItemAt(new Objetos.Tripla(0,null,"Indiferente"),0);
+        cbSector.setSelectedIndex(0);
     }       
     
     public String obtenerCondicion(){

@@ -8,9 +8,6 @@ package ABM;
 import Consulta.ElegirCliente;
 import Datos.Instancias;
 import Objetos.Tripla;
-import ProcedimientosSQL.SqlMetodo;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.Calendar;
 import java.util.LinkedList;
 import java.util.logging.Level;
@@ -19,6 +16,7 @@ import javax.swing.ImageIcon;
 import javax.swing.JOptionPane;
 
 public class ABMContratoV extends javax.swing.JFrame {
+    private final inmobiliaria.contrato.service.ContratoVentaService contratoVentaService=new inmobiliaria.contrato.service.ContratoVentaService(new inmobiliaria.contrato.dao.jdbc.JdbcContratoVentaDAO(),new inmobiliaria.infraestructura.jdbc.JdbcTransactionManager(new inmobiliaria.infraestructura.jdbc.LegacyConnectionProvider()));
 
     private boolean editado=false;
     private int id = -1;
@@ -301,23 +299,18 @@ public class ABMContratoV extends javax.swing.JFrame {
     
     
     private void almacenar(){
-        String sql = "INSERT INTO inmobiliaria.contratoventa(\n" +
-        "            nro_contratoventa, observacion_contratoventa, \n" +
-        "            path_contratoventa, estado_contratoventa, monto_contratoventa, \n" +
-        "            comision_contratoventa, fecha_contratoventa, id_inmueble_contratoventa, \n" +
-        "            id_comprador_contratoventa)\n" +
-        "    VALUES ( "+tfNro.getText()+", '"+taObs.getText()+"', '', \n" +
-        "            'Realizado', "+tfMonto.getText()+", "+tfComision.getText()+", \n" +
-        "            '"+dateFecha.getDate()+"', "+inmueble.getPrimero()+", "+cliente.getPrimero()+");";
-        SqlMetodo.runQuery(sql);
-        String query ="UPDATE inmobiliaria.inmueble SET estado_inmueble = 'Vendido' WHERE id_inmueble = "+inmueble.getPrimero();
-        SqlMetodo.runQuery(query);
+        try{java.time.LocalDate fecha=dateFecha.getDate().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();contratoVentaService.crear(new inmobiliaria.contrato.dto.ContratoVentaDTO(Integer.parseInt(tfNro.getText()),taObs.getText(),new java.math.BigDecimal(tfMonto.getText()),new java.math.BigDecimal(tfComision.getText()),fecha,Integer.parseInt(inmueble.getPrimero().toString()),Integer.parseInt(cliente.getPrimero().toString())));}catch(inmobiliaria.contrato.service.ContratoAlquilerException ex){Datos.Procedimientos.escribirEnLog("Error guardando contrato de venta: "+ex);JOptionPane.showMessageDialog(this,ex.getMessage());return;}
         JOptionPane.showMessageDialog(this, "Contrato almacenado exitosamente");
         Instancias.getInstance().listaContratos.listarContratosV("");
         limpiar();
     }
     
     private boolean controles(){
+        if (dateFecha.getDate() == null){
+            JOptionPane.showMessageDialog(this, "Ingrese la fecha del contrato");
+            dateFecha.grabFocus();
+            return false;
+        }
         if (tfDireccion.getText().isEmpty()){
             JOptionPane.showMessageDialog(this, "Ingrese un inmueble");
             btnInmueble.grabFocus();
@@ -370,15 +363,12 @@ public class ABMContratoV extends javax.swing.JFrame {
     }
     
     private boolean controlUnico(){
-        String sql = "SELECT nro_contratoventa FROM inmobiliaria.contratoventa WHERE nro_contratoventa = "+tfNro.getText();
-        ResultSet rs = SqlMetodo.runQuery(sql);
         try {
-            if(rs.next())
-                return false;
-        } catch (SQLException ex) {
+            return contratoVentaService.numeroDisponible(Integer.parseInt(tfNro.getText()));
+        } catch (inmobiliaria.contrato.service.ContratoAlquilerException ex) {
             Datos.Procedimientos.escribirEnLog("Error en linea 379 metodo contratoUnico en la clase ABMContratoV.java: "+ex);
+            return false;
         }
-        return true;
     }
     public void mostrar(){
         limpiar();

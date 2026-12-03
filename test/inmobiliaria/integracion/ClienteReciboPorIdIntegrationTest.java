@@ -1,0 +1,8 @@
+package inmobiliaria.integracion;
+
+import inmobiliaria.facturacion.dao.jdbc.JdbcClienteReciboDAO;import inmobiliaria.facturacion.dto.ClienteReciboDTO;import inmobiliaria.facturacion.service.ClienteReciboService;import inmobiliaria.infraestructura.jdbc.*;import java.io.*;import java.sql.*;
+public final class ClienteReciboPorIdIntegrationTest{
+ public static void main(String[]a)throws Exception{if(a.length!=2)throw new IllegalArgumentException();final String pw=new BufferedReader(new InputStreamReader(System.in)).readLine();Class.forName("org.postgresql.Driver");ConnectionProvider p=new ConnectionProvider(){public Connection getConnection()throws SQLException{Connection c=DriverManager.getConnection(a[0],a[1],pw);guard(c);c.setReadOnly(true);return c;}public boolean closeAfterUse(){return true;}};int id;String nombre;try(Connection c=p.getConnection();Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT id_persona,razonsocial_persona FROM inmobiliaria.persona WHERE tipo_persona NOT IN ('Titular','Administrador') ORDER BY id_persona LIMIT 1")){if(!r.next())throw new SQLException("Sin cliente");id=r.getInt(1);nombre=r.getString(2);}ClienteReciboDTO d=new ClienteReciboService(new JdbcClienteReciboDAO(),new JdbcTransactionManager(p)).buscarPorId(id);eq(id,d.getId(),"id");eq(nombre,d.getNombre(),"nombre");System.out.println("ClienteReciboPorIdIntegrationTest: OK (solo lectura)");}
+ static void guard(Connection c)throws SQLException{try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT current_database()")){r.next();if(!r.getString(1).endsWith("_pruebas"))throw new SQLException("Base inválida");}}
+ static void eq(Object e,Object a,String m){if(e==null?a!=null:!e.equals(a))throw new AssertionError(m+": "+e+" != "+a);}
+}

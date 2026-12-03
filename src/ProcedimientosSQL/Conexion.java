@@ -7,6 +7,7 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.net.URI;
 import java.sql.*;
 import java.util.LinkedList;
 import javax.swing.JOptionPane;
@@ -20,19 +21,58 @@ public class Conexion {
         private static String base;
         private static String usuario;
         private static String password;
+        private static String urlConfigurada;
         public boolean conected;
        
 	//Funciones auxiliares que le permiten obtener a otras clases las distintas
 	//variables globales, ya que estas son privadas de la clase.
 	public synchronized static Connection getInstance(){
-                if (conn == null)
-                        conn = new Conexion(usuario,password,base).getConexion();
+                if (conn == null) {
+                    conn = urlConfigurada == null
+                            ? new Conexion(usuario, password, base).getConexion()
+                            : conConfiguracion(urlConfigurada, usuario, password).getConexion();
+                }
                 return conn;
+        }
+
+        public static Conexion conConfiguracion(String url, String user, String clave) {
+            urlConfigurada = url;
+            usuario = user;
+            password = clave;
+            return new Conexion();
+        }
+
+        private Conexion() {
+            try {
+                Class.forName(driver);
+                conn = DriverManager.getConnection(urlConfigurada, usuario, password);
+                conected = true;
+            } catch (ClassNotFoundException | SQLException ex) {
+                System.err.println("No se pudo abrir la conexion configurada: " + ex.getMessage());
+            }
         }
 
 	public Connection getConexion(){
 		return conn;
 	}
+
+        public static ProcessBuilder prepararBackup(File destino) throws SQLException {
+            URI direccion = URI.create(getInstance().getMetaData().getURL().substring(5));
+            String ejecutable = System.getenv("UTIL_INMOBILIARIA_PG_DUMP");
+            if (ejecutable == null || ejecutable.isEmpty()) {
+                ejecutable = System.getProperty("util.inmobiliaria.pgDump");
+            }
+            if (ejecutable == null || ejecutable.isEmpty()) {
+                ejecutable = "pg_dump";
+            }
+            ProcessBuilder proceso = new ProcessBuilder(ejecutable, "-w", "-h", direccion.getHost(),
+                    "-p", Integer.toString(direccion.getPort() < 0 ? 5432 : direccion.getPort()),
+                    "-U", usuario, "-F", "c", "-f", destino.getAbsolutePath(),
+                    direccion.getPath().substring(1));
+            proceso.environment().put("PGPASSWORD", password);
+            proceso.redirectErrorStream(true);
+            return proceso;
+        }
 	
 	//Funcion principal y constructor de la clase, que se encarga de pedir
 	//los datos y realizar la coneccion correspondiente.

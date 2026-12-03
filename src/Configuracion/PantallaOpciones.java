@@ -8,6 +8,9 @@ package Configuracion;
 
 import java.io.File;
 import java.net.InetAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import javax.swing.ImageIcon;
@@ -167,38 +170,56 @@ public class PantallaOpciones extends javax.swing.JFrame {
         Datos.Instancias.getInstance().usuario.mostrar();
     }//GEN-LAST:event_btnCuentaPresses1
     
-    public void backup(){
-        try {
-            JFileChooser file=new JFileChooser();
-            file.showSaveDialog(null);
-            File guarda = file.getSelectedFile();
-            if(guarda !=null){
-                String fecha = new SimpleDateFormat("yyyy-MM-dd").format(Calendar.getInstance().getTime());
-                String path = guarda.getAbsolutePath();
-                System.out.println(path);
-                String ubic;
-                File f = new File("C:/Program Files/PostgreSQL/9.4/bin/pg_dump.exe");
-                if (f.exists())                
-                    ubic = "C:/Program Files/PostgreSQL/9.4/bin/pg_dump";
-                else
-                    ubic = "C:/Program Files(x86)/PostgreSQL/9.4/bin/pg_dump";
-                System.out.println(ubic);
-                ProcessBuilder pb = new ProcessBuilder(ubic, "-i", "-h", "localhost", "-p", "8845", "-U",
-                        "postgres", "-F", "c", "-b", "-v", "-f", "\""+path+fecha+".backup\"", "inmobiliaria");
-                pb.environment().put("PGPASSWORD", "che14628");
-                pb.redirectErrorStream(true);
-                Process p = pb.start();
-                JOptionPane.showMessageDialog(this, "Backup Realizado Correctamente");
-            }
-           
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "Backup No Realizado");
-            System.out.println("ex : "+e.toString());
-            Datos.Procedimientos.escribirEnLog(e.toString());
+    public void backup() {
+        JFileChooser selector = new JFileChooser();
+        String fecha = new SimpleDateFormat("yyyy-MM-dd").format(Calendar.getInstance().getTime());
+        selector.setSelectedFile(new File("Util Inmobiliaria " + fecha + ".backup"));
+        if (selector.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
         }
-    
-    
+        File destino = selector.getSelectedFile();
+        if (destino.exists() && JOptionPane.showConfirmDialog(this, "El archivo ya existe. ¿Desea reemplazarlo?",
+                "Guardar copia de seguridad", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        new javax.swing.SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                Path archivo = destino.toPath().toAbsolutePath();
+                Path temporal = Files.createTempFile(archivo.getParent(), "util-backup-", ".tmp");
+                try {
+                    Process proceso = ProcedimientosSQL.Conexion.prepararBackup(temporal.toFile()).start();
+                    String salida;
+                    try (java.io.InputStream mensajes = proceso.getInputStream();
+                            java.util.Scanner scanner = new java.util.Scanner(mensajes)) {
+                        scanner.useDelimiter("\\A");
+                        salida = scanner.hasNext() ? scanner.next() : "";
+                    }
+                    if (proceso.waitFor() != 0) {
+                        throw new java.io.IOException(salida);
+                    }
+                    Files.move(temporal, archivo, StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    Files.deleteIfExists(temporal);
+                }
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                    JOptionPane.showMessageDialog(PantallaOpciones.this, "Copia de seguridad guardada.");
+                } catch (java.util.concurrent.ExecutionException ex) {
+                    JOptionPane.showMessageDialog(PantallaOpciones.this, ex.getCause().getMessage(),
+                            "No se pudo guardar la copia", JOptionPane.ERROR_MESSAGE);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }.execute();
     }
+
     /**
      * @param args the command line arguments
      */

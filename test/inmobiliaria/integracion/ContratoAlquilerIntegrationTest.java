@@ -105,6 +105,9 @@ public final class ContratoAlquilerIntegrationTest {
                 assertEquals(1, count(connection, "SELECT COUNT(*) FROM inmobiliaria.garantea WHERE id_contrato_garantea = ?", idContrato), "garante");
                 assertEquals(1, count(connection, "SELECT COUNT(*) FROM inmobiliaria.inquilinosadicionales WHERE id_contratoalquiler_inquilinosadicionales = ?", idContrato), "adicional");
                 assertEquals(1, count(connection, "SELECT COUNT(*) FROM inmobiliaria.importealquiler WHERE id_contratoalquiler_importealquiler = ?", idContrato), "importe inicial");
+                assertEquals(0, new BigDecimal("1234.56").compareTo(new BigDecimal(text(connection,
+                        "SELECT valoralquiler_inmueble::text FROM inmobiliaria.inmueble WHERE id_inmueble = ?",
+                        f.property))), "precio de alquiler del inmueble");
             }
             ContratoAlquilerEdicionDTO edit = service.obtenerEdicionPorId(idContrato);
             assertEquals(f.number, edit.getNumeroContrato(), "numero cargado para edicion");
@@ -368,7 +371,8 @@ public final class ContratoAlquilerIntegrationTest {
     private static Fixture loadFixture(Connection connection) throws SQLException {
         int property;
         String state;
-        String propertySql = "SELECT i.id_inmueble, i.estado_inmueble FROM inmobiliaria.inmueble i "
+        BigDecimal originalRent;
+        String propertySql = "SELECT i.id_inmueble, i.estado_inmueble, i.valoralquiler_inmueble FROM inmobiliaria.inmueble i "
                 + "WHERE NOT EXISTS (SELECT 1 FROM inmobiliaria.contratoalquiler c "
                 + "WHERE c.id_inmueble_contratoalquiler=i.id_inmueble "
                 + "AND TRIM(c.estado_contratoalquiler)='Vigente') ORDER BY i.id_inmueble LIMIT 1";
@@ -376,6 +380,7 @@ public final class ContratoAlquilerIntegrationTest {
             if (!result.next()) throw new SQLException("No hay inmueble disponible para la prueba");
             property = result.getInt(1);
             state = result.getString(2);
+            originalRent = result.getBigDecimal(3);
         }
         int[] people = new int[3];
         try (Statement statement = connection.createStatement();
@@ -391,7 +396,7 @@ public final class ContratoAlquilerIntegrationTest {
             result.next();
             number = result.getInt(1);
         }
-        return new Fixture(property, state, people[0], people[1], people[2], number);
+        return new Fixture(property, state, originalRent, people[0], people[1], people[2], number);
     }
 
     private static void cleanup(ConnectionProvider provider, int idContrato, Fixture f) throws SQLException {
@@ -403,9 +408,10 @@ public final class ContratoAlquilerIntegrationTest {
                 execute(connection, "DELETE FROM inmobiliaria.inquilinosadicionales WHERE id_contratoalquiler_inquilinosadicionales = ?", idContrato);
                 execute(connection, "DELETE FROM inmobiliaria.contratoalquiler WHERE id_contratoalquiler = ?", idContrato);
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "UPDATE inmobiliaria.inmueble SET estado_inmueble = ? WHERE id_inmueble = ?")) {
+                        "UPDATE inmobiliaria.inmueble SET estado_inmueble = ?, valoralquiler_inmueble = ? WHERE id_inmueble = ?")) {
                     statement.setString(1, f.originalPropertyState);
-                    statement.setInt(2, f.property);
+                    statement.setBigDecimal(2, f.originalRent);
+                    statement.setInt(3, f.property);
                     statement.executeUpdate();
                 }
                 connection.commit();
@@ -502,13 +508,16 @@ public final class ContratoAlquilerIntegrationTest {
     private static final class Fixture {
         final int property;
         final String originalPropertyState;
+        final BigDecimal originalRent;
         final int tenant;
         final int guarantor;
         final int additionalPerson;
         final int number;
-        Fixture(int property, String state, int tenant, int guarantor, int additionalPerson, int number) {
+        Fixture(int property, String state, BigDecimal originalRent, int tenant, int guarantor,
+                int additionalPerson, int number) {
             this.property = property;
             this.originalPropertyState = state;
+            this.originalRent = originalRent;
             this.tenant = tenant;
             this.guarantor = guarantor;
             this.additionalPerson = additionalPerson;

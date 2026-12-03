@@ -9,7 +9,7 @@ public class ConexionRemota {
     
     //Estas variables se utilizan para formar los parametros de la coneccion 
     private final String driver = "com.mysql.jdbc.Driver";
-    private static String url= "jdbc:mysql://11111/";
+    private static String url = System.getenv("UTIL_INMOBILIARIA_JDBC_REMOTA");
     private static Connection conn;
     private static String base;
     private static String usuario;
@@ -33,6 +33,9 @@ public class ConexionRemota {
             base = db;
             usuario = user;
             password = pass;
+            if (url == null || url.isEmpty()) {
+                throw new SQLException("Falta configurar la conexion remota");
+            }
             Class.forName(driver);
             //url = url + db;
             conn = DriverManager.getConnection(url+db,user,pass);
